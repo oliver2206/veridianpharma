@@ -3,6 +3,9 @@ import express, { Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { DrugReferenceEntry, searchDrugFormulary } from './src/lib/drugFormulary.ts';
+import { verifyFirebaseIdToken } from './src/server/firebaseAdmin.ts';
+import { createPharmacyRouter } from './src/server/pharmacyApi.ts';
+import { connectToMongo, getMongoDatabase } from './src/server/mongo.ts';
 import type { DosageForm } from './src/types/pharmacy.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -90,7 +93,9 @@ async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
 
+  await connectToMongo();
   app.use(express.json({ limit: '2mb' }));
+  app.use('/api/data', createPharmacyRouter(getMongoDatabase(), verifyFirebaseIdToken));
 
   app.post('/api/search-drugs', async (req: Request, res: Response) => {
     try {

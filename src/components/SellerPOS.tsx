@@ -101,7 +101,7 @@ export function SellerPOS({
     onlyAvailable,
   ]);
 
-  // Keep cart synced with live stock levels from Firestore
+  // Keep cart synced with live stock levels from the server
   const cartList = useMemo(() => {
     const medMap = new Map(medicines.map((m) => [m.id, m]));
     return Object.values(cart)

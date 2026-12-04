@@ -26,7 +26,7 @@ import { AuthGate } from './components/AuthGate';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { NotificationDrawer } from './components/NotificationDrawer';
 import { SellerPOS } from './components/SellerPOS';
-import { auth } from './lib/firebase';
+import { auth } from './lib/auth';
 import { computeAlerts, getExpiryStatus } from './lib/pharmacyUtils';
 import {
   ensureStaffProfile,

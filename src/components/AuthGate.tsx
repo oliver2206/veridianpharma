@@ -15,8 +15,8 @@ import {
   Mail,
   User,
 } from 'lucide-react';
-import { auth, googleProvider } from '../lib/firebase';
-import firebaseConfig from '../../firebase-applet-config.json';
+import { auth, googleProvider } from '../lib/auth';
+import firebaseConfig from '../../firebase-auth-config.json';
 
 type AuthMode = 'login' | 'signup';
 
