@@ -1,48 +1,29 @@
 import React, { useState } from 'react';
 import {
-  createUserWithEmailAndPassword,
-  sendEmailVerification,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  updateProfile,
-} from 'firebase/auth';
-import {
-  ExternalLink,
   Eye,
   EyeOff,
   Lock,
   Mail,
   User,
 } from 'lucide-react';
-import { auth, googleProvider } from '../lib/firebase';
-import firebaseConfig from '../../firebase-applet-config.json';
+import type { AuthenticatedUser } from '../types/auth';
 
-type AuthMode = 'login' | 'signup';
+type AuthMode = 'login' | 'signup' | 'reset';
 
-function formatAuthError(err: unknown): string {
-  const code =
-    typeof err === 'object' && err !== null && 'code' in err
-      ? String((err as { code?: unknown }).code)
-      : '';
-  switch (code) {
-    case 'auth/operation-not-allowed':
-      return 'Email/Password sign-in is not enabled in Firebase Console yet. Enable it under Authentication -> Sign-in method, or use Continue with Google below.';
-    case 'auth/email-already-in-use':
-      return 'An account with this email already exists. Switch to Login instead.';
-    case 'auth/invalid-credential':
-    case 'auth/wrong-password':
-    case 'auth/user-not-found':
-      return 'Invalid email or password. Please check your credentials and try again.';
-    case 'auth/weak-password':
-      return 'Password must be at least 6 characters long.';
-    case 'auth/invalid-email':
-      return 'Please enter a valid email address.';
-    case 'auth/popup-closed-by-user':
-      return 'Google sign-in popup was closed before completing.';
-    default:
-      return err instanceof Error ? err.message : 'Unable to complete authentication.';
-  }
+interface AuthGateProps {
+  onAuthenticated: (user: AuthenticatedUser) => void | Promise<void>;
+}
+
+async function authRequest<T>(path: string, payload: Record<string, string>): Promise<T> {
+  const response = await fetch(`/api/auth${path}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const result = (await response.json()) as T & { error?: string };
+  if (!response.ok) throw new Error(result.error || 'Unable to complete authentication.');
+  return result;
 }
 
 function PharmacyCounterIllustration() {
@@ -319,103 +300,150 @@ function MobilePharmacyWaveBanner() {
   );
 }
 
-export function AuthGate() {
+export function AuthGate({ onAuthenticated }: AuthGateProps) {
   const [mode, setMode] = useState<AuthMode>('login');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [resetToken, setResetToken] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [googleBusy, setGoogleBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [providerNotEnabled, setProviderNotEnabled] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-
-  const handleGoogleSignIn = async () => {
-    setGoogleBusy(true);
-    setError(null);
-    setProviderNotEnabled(false);
-    setNotice(null);
-    try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (err) {
-      setError(formatAuthError(err));
-      setGoogleBusy(false);
-    }
-  };
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState('');
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setProviderNotEnabled(false);
     setNotice(null);
 
-    const cleanEmail = email.trim();
-    if (!cleanEmail || !password) {
-      setError('Please enter your email and password.');
-      return;
-    }
-
-    if (mode === 'signup') {
-      if (!fullName.trim()) {
+    if (mode === 'signup' || mode === 'reset') {
+      if (mode === 'signup' && !fullName.trim()) {
         setError('Please enter your staff display name.');
         return;
       }
-      if (password.length < 6) {
-        setError('Password must be at least 6 characters.');
+      if (password.length < 10) {
+        setError('Password must be at least 10 characters.');
         return;
       }
       if (password !== confirmPassword) {
         setError('Passwords do not match.');
         return;
       }
+    } else if (!email.trim() || !password) {
+      setError('Please enter your email and password.');
+      return;
     }
 
     setSubmitting(true);
     try {
       if (mode === 'login') {
-        await signInWithEmailAndPassword(auth, cleanEmail, password);
+        const result = await authRequest<{ user: AuthenticatedUser }>('/login', {
+          email: email.trim(),
+          password,
+        });
+        await onAuthenticated(result.user);
+      } else if (mode === 'signup') {
+        const result = await authRequest<{ message: string }>('/register', {
+          email: email.trim(),
+          password,
+          displayName: fullName.trim().slice(0, 100),
+        });
+        setNotice(result.message);
+        setPendingVerificationEmail(email.trim());
+        setPassword('');
+        setConfirmPassword('');
+        setMode('login');
       } else {
-        const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
-        await updateProfile(cred.user, { displayName: fullName.trim().slice(0, 100) });
-        await sendEmailVerification(cred.user);
+        const result = await authRequest<{ message: string }>('/password-reset/confirm', {
+          token: resetToken,
+          password,
+        });
+        setNotice(result.message);
+        setPassword('');
+        setConfirmPassword('');
+        setResetToken('');
+        setMode('login');
       }
     } catch (err) {
-      const code =
-        typeof err === 'object' && err !== null && 'code' in err
-          ? String((err as { code?: unknown }).code)
-          : '';
-      if (code === 'auth/operation-not-allowed') {
-        setProviderNotEnabled(true);
+      const message = err instanceof Error ? err.message : 'Unable to complete authentication.';
+      setError(message);
+      if (message.includes('Verify your email address before signing in.')) {
+        setPendingVerificationEmail(email.trim());
       }
-      setError(formatAuthError(err));
+    } finally {
       setSubmitting(false);
     }
   };
 
   const handlePasswordReset = async () => {
     setError(null);
-    setProviderNotEnabled(false);
     setNotice(null);
     if (!email.trim()) {
       setError('Enter your email address above first to receive a password reset link.');
       return;
     }
+    setSubmitting(true);
     try {
-      await sendPasswordResetEmail(auth, email.trim());
-      setNotice(`Password reset link sent to ${email.trim()}.`);
+      const result = await authRequest<{ message: string }>('/password-reset/request', {
+        email: email.trim(),
+      });
+      setNotice(result.message);
     } catch (err) {
-      setError(formatAuthError(err));
+      setError(err instanceof Error ? err.message : 'Unable to request a password reset.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    setError(null);
+    setNotice(null);
+    setSubmitting(true);
+    try {
+      const result = await authRequest<{ message: string }>('/resend-verification', {
+        email: pendingVerificationEmail,
+      });
+      setNotice(result.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to resend the verification link.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const switchMode = (nextMode: AuthMode) => {
     setMode(nextMode);
     setError(null);
-    setProviderNotEnabled(false);
     setNotice(null);
+    setResetToken('');
   };
+
+  React.useEffect(() => {
+    const action = window.location.hash.slice(1);
+    const separator = action.indexOf('=');
+    if (separator < 0) return;
+    const actionName = action.slice(0, separator);
+    const token = action.slice(separator + 1);
+    if (!token || (actionName !== 'verify' && actionName !== 'reset')) return;
+
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    if (actionName === 'reset') {
+      setResetToken(token);
+      setMode('reset');
+      setNotice('Choose a new password for your account.');
+      return;
+    }
+
+    void authRequest<{ message: string }>('/verify-email', { token })
+      .then((result) => setNotice(result.message))
+      .catch((err: unknown) => {
+        setError(err instanceof Error ? err.message : 'Unable to verify your email.');
+      });
+  }, []);
+
+  const modeTitle = mode === 'login' ? 'Login' : mode === 'signup' ? 'Sign Up' : 'Reset Password';
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#EAF1FF] via-[#DCE8FD] to-[#CEDFFD] flex items-center justify-center p-3 sm:p-6 lg:p-8">
@@ -428,10 +456,11 @@ export function AuthGate() {
           <div className="space-y-5 sm:space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111D4A] font-display">
-                {mode === 'login' ? 'Login' : 'Sign Up'}
+                {modeTitle}
               </h1>
 
-              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+              {mode !== 'reset' && (
+                <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
                 <button
                   type="button"
                   onClick={() => switchMode('login')}
@@ -454,7 +483,8 @@ export function AuthGate() {
                 >
                   Sign Up
                 </button>
-              </div>
+                </div>
+              )}
             </div>
 
             <div>
@@ -464,23 +494,24 @@ export function AuthGate() {
               <p className="text-xs text-slate-500 mt-1">
                 {mode === 'login'
                   ? 'Sign in to access Admin Inventory & Analytics or Seller Counter POS.'
-                  : 'Create a staff account to access the pharmacy dispensary platform.'}
+                  : mode === 'signup'
+                  ? 'Create a staff account to access the pharmacy dispensary platform.'
+                  : 'Enter a new password to restore access to your account.'}
               </p>
             </div>
 
             {error && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 leading-relaxed space-y-1.5">
-                <p>{error}</p>
-                {providerNotEnabled && (
-                  <a
-                    href={`https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/providers`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 font-semibold text-red-800 underline hover:no-underline"
+              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 leading-relaxed">
+                {error}
+                {pendingVerificationEmail && error.includes('Verify your email address') && (
+                  <button
+                    type="button"
+                    onClick={handleResendVerification}
+                    disabled={submitting}
+                    className="ml-1 font-semibold underline disabled:opacity-60"
                   >
-                    Enable Email/Password in Firebase Console
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
+                    Resend verification
+                  </button>
                 )}
               </div>
             )}
@@ -488,6 +519,18 @@ export function AuthGate() {
             {notice && (
               <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-800 leading-relaxed">
                 {notice}
+                {pendingVerificationEmail &&
+                  mode === 'login' &&
+                  notice.toLowerCase().includes('verification') && (
+                  <button
+                    type="button"
+                    onClick={handleResendVerification}
+                    disabled={submitting}
+                    className="ml-1 font-semibold underline disabled:opacity-60"
+                  >
+                    Resend verification
+                  </button>
+                )}
               </div>
             )}
 
@@ -508,7 +551,8 @@ export function AuthGate() {
                 </div>
               )}
 
-              <div className="relative">
+              {mode !== 'reset' && (
+                <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="email"
@@ -519,14 +563,16 @@ export function AuthGate() {
                   aria-label="Email Address"
                   className="w-full min-h-[44px] pl-10 pr-3 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#3B66F5]/20 focus:border-[#3B66F5]"
                 />
-              </div>
+                </div>
+              )}
 
-              <div className="relative">
+              {mode !== 'reset' && (
+                <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
-                  minLength={6}
+                  minLength={mode === 'login' ? 1 : 10}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="password"
@@ -541,22 +587,40 @@ export function AuthGate() {
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
-              </div>
-
-              {mode === 'signup' && (
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    minLength={6}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Confirm password"
-                    aria-label="Confirm Password"
-                    className="w-full min-h-[44px] pl-10 pr-3 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#3B66F5]/20 focus:border-[#3B66F5]"
-                  />
                 </div>
+              )}
+
+              {(mode === 'signup' || mode === 'reset') && (
+                <>
+                  {mode === 'reset' && (
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        minLength={10}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="New password"
+                        aria-label="New Password"
+                        className="w-full min-h-[44px] pl-10 pr-11 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#3B66F5]/20 focus:border-[#3B66F5]"
+                      />
+                    </div>
+                  )}
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={10}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Confirm password"
+                      aria-label="Confirm Password"
+                      className="w-full min-h-[44px] pl-10 pr-3 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#3B66F5]/20 focus:border-[#3B66F5]"
+                    />
+                  </div>
+                </>
               )}
 
               {mode === 'login' && (
@@ -573,55 +637,38 @@ export function AuthGate() {
 
               <button
                 type="submit"
-                disabled={submitting || googleBusy}
+                disabled={submitting}
                 className="w-full min-h-[44px] py-2.5 px-4 bg-[#3B66F5] hover:bg-[#2E55DC] text-white text-sm font-semibold rounded-md shadow-sm shadow-blue-600/20 transition-colors cursor-pointer disabled:opacity-60"
               >
                 {submitting
                   ? mode === 'login'
                     ? 'Logging in...'
-                    : 'Creating Account...'
+                    : mode === 'signup'
+                    ? 'Creating Account...'
+                    : 'Updating Password...'
                   : mode === 'login'
                   ? 'Login'
-                  : 'Sign Up'}
+                  : mode === 'signup'
+                  ? 'Sign Up'
+                  : 'Update Password'}
               </button>
             </form>
 
-            <div className="relative flex items-center">
-              <div className="flex-grow border-t border-slate-200" />
-              <span className="shrink-0 mx-3 text-xs text-slate-400">or</span>
-              <div className="flex-grow border-t border-slate-200" />
-            </div>
-
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              disabled={googleBusy || submitting}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2.5 py-2.5 px-4 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-md transition-colors cursor-pointer disabled:opacity-60"
-            >
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  fill="#4285F4"
-                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-                />
-              </svg>
-              {googleBusy ? 'Connecting to Google...' : 'Continue with Google'}
-            </button>
           </div>
 
           <p className="text-xs text-slate-400 pt-5 sm:pt-6">
-            {mode === 'login' ? (
+            {mode === 'reset' ? (
+              <>
+                Remember your password?{' '}
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className="text-[#3B66F5] font-medium hover:underline cursor-pointer"
+                >
+                  Back to Login
+                </button>
+              </>
+            ) : mode === 'login' ? (
               <>
                 Need a staff account?{' '}
                 <button

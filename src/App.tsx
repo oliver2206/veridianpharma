@@ -1,18 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  onAuthStateChanged,
-  sendEmailVerification,
-  signOut,
-  User,
-} from 'firebase/auth';
-import {
   AlertTriangle,
   BarChart3,
   Bell,
   Boxes,
   CalendarClock,
   LogOut,
-  Mail,
   Menu,
   PackagePlus,
   Receipt,
@@ -26,16 +19,18 @@ import { AuthGate } from './components/AuthGate';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { NotificationDrawer } from './components/NotificationDrawer';
 import { SellerPOS } from './components/SellerPOS';
-import { auth } from './lib/firebase';
 import { computeAlerts, getExpiryStatus } from './lib/pharmacyUtils';
 import {
   ensureStaffProfile,
+  getCurrentUser,
+  signOut as signOutUser,
   subscribeAlertAcks,
   subscribeMedicines,
   subscribeSales,
   subscribeStaffDirectory,
   subscribeStaffInvites,
 } from './services/pharmacyService';
+import type { AuthenticatedUser } from './types/auth';
 import {
   AlertAcknowledgment,
   Medicine,
@@ -50,10 +45,7 @@ type WorkspaceView =
 
 function PharmacyWorkspace() {
   const [authReady, setAuthReady] = useState(false);
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [emailVerified, setEmailVerified] = useState(false);
-  const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
-  const [checkingVerify, setCheckingVerify] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthenticatedUser | null>(null);
   const [staffProfile, setStaffProfile] = useState<StaffMember | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
 
@@ -72,7 +64,7 @@ function PharmacyWorkspace() {
   const [focusedMedicineId, setFocusedMedicineId] = useState<string | null>(null);
   const [addModalSignal, setAddModalSignal] = useState(0);
 
-  const loadStaffForVerifiedUser = async (user: User) => {
+  const loadStaffForVerifiedUser = async (user: AuthenticatedUser) => {
     try {
       const profile = await ensureStaffProfile(user);
       setStaffProfile(profile);
@@ -89,33 +81,47 @@ function PharmacyWorkspace() {
     }
   };
 
+  const handleAuthenticated = async (user: AuthenticatedUser) => {
+    setAuthUser(user);
+    await loadStaffForVerifiedUser(user);
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await signOutUser();
+      setAuthUser(null);
+      setStaffProfile(null);
+    } catch (err) {
+      setProfileError(err instanceof Error ? err.message : 'Unable to sign out.');
+    }
+  };
+
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
-      setProfileError(null);
-      setVerificationNotice(null);
-
-      if (!user) {
-        setEmailVerified(false);
-        setStaffProfile(null);
-        setAuthReady(true);
-        return;
+    let active = true;
+    void (async () => {
+      try {
+        const user = await getCurrentUser();
+        if (!active) return;
+        setAuthUser(user);
+        setProfileError(null);
+        if (user) await loadStaffForVerifiedUser(user);
+        else setStaffProfile(null);
+      } catch (err) {
+        if (active) {
+          setProfileError(err instanceof Error ? err.message : 'Unable to check sign-in status.');
+        }
+      } finally {
+        if (active) setAuthReady(true);
       }
+    })();
 
-      setEmailVerified(user.emailVerified);
-      if (user.emailVerified) {
-        await loadStaffForVerifiedUser(user);
-      } else {
-        setStaffProfile(null);
-      }
-      setAuthReady(true);
-    });
-
-    return () => unsub();
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
-    if (!authReady || !firebaseUser || !staffProfile || !staffProfile.active) {
+    if (!authReady || !authUser || !staffProfile || !staffProfile.active) {
       return;
     }
 
@@ -138,7 +144,7 @@ function PharmacyWorkspace() {
       if (unsubStaff) unsubStaff();
       if (unsubInvites) unsubInvites();
     };
-  }, [authReady, firebaseUser, staffProfile]);
+  }, [authReady, authUser, staffProfile]);
 
   const alerts = useMemo(() => computeAlerts(medicines, acks, 30), [medicines, acks]);
   const unackAlerts = useMemo(
@@ -165,98 +171,25 @@ function PharmacyWorkspace() {
     );
   }
 
-  if (!firebaseUser) {
-    return <AuthGate />;
-  }
-
-  if (!emailVerified) {
-    const handleCheckVerified = async () => {
-      setCheckingVerify(true);
-      setVerificationNotice(null);
-      try {
-        await firebaseUser.reload();
-        const refreshed = auth.currentUser;
-        if (refreshed && refreshed.emailVerified) {
-          await refreshed.getIdToken(true);
-          setFirebaseUser(refreshed);
-          setEmailVerified(true);
-          await loadStaffForVerifiedUser(refreshed);
-        } else {
-          setVerificationNotice(
-            'Email is not verified yet. Please click the verification link in your inbox, then try again.'
-          );
-        }
-      } catch (err) {
-        setVerificationNotice(
-          err instanceof Error ? err.message : 'Unable to verify status.'
-        );
-      } finally {
-        setCheckingVerify(false);
-      }
-    };
-
-    const handleResend = async () => {
-      setVerificationNotice(null);
-      try {
-        await sendEmailVerification(firebaseUser);
-        setVerificationNotice(`Verification email sent to ${firebaseUser.email}.`);
-      } catch (err) {
-        setVerificationNotice(
-          err instanceof Error ? err.message : 'Unable to resend verification email.'
-        );
-      }
-    };
-
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-8 space-y-5">
-          <div className="flex items-center gap-3">
-            <Mail className="w-5 h-5 text-emerald-700 shrink-0" />
-            <h1 className="text-lg font-bold text-slate-900">
-              Verify Your Email Address
-            </h1>
-          </div>
-          <p className="text-sm text-slate-600 leading-relaxed">
-            A verification link was sent to{' '}
-            <span className="font-medium text-slate-900">{firebaseUser.email}</span>.
-            Verify your email to access the pharmacy database and POS counter.
-          </p>
-
-          {verificationNotice && (
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700">
-              {verificationNotice}
-            </div>
-          )}
-
-          <div className="space-y-2.5">
+  if (!authUser) {
+    if (profileError) {
+      return (
+        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+            <h1 className="text-base font-semibold text-slate-900">Unable to connect</h1>
+            <p className="text-sm text-slate-600">{profileError}</p>
             <button
               type="button"
-              onClick={handleCheckVerified}
-              disabled={checkingVerify}
-              className="w-full py-2.5 px-4 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-60"
+              onClick={() => window.location.reload()}
+              className="px-4 py-2 text-xs font-medium bg-slate-900 text-white rounded-lg cursor-pointer"
             >
-              {checkingVerify ? 'Checking status...' : "I've Verified My Email"}
+              Retry
             </button>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleResend}
-                className="flex-1 py-2 px-3 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg cursor-pointer"
-              >
-                Resend Link
-              </button>
-              <button
-                type="button"
-                onClick={() => signOut(auth)}
-                className="flex-1 py-2 px-3 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
-              >
-                Sign Out
-              </button>
-            </div>
           </div>
         </div>
-      </div>
-    );
+      );
+    }
+    return <AuthGate onAuthenticated={handleAuthenticated} />;
   }
 
   if (profileError) {
@@ -269,7 +202,7 @@ function PharmacyWorkspace() {
           <p className="text-sm text-slate-600">{profileError}</p>
           <button
             type="button"
-            onClick={() => signOut(auth)}
+            onClick={handleSignOut}
             className="px-4 py-2 text-xs font-medium bg-slate-900 text-white rounded-lg cursor-pointer"
           >
             Sign Out
@@ -300,7 +233,7 @@ function PharmacyWorkspace() {
           </p>
           <button
             type="button"
-            onClick={() => signOut(auth)}
+            onClick={handleSignOut}
             className="px-4 py-2 text-xs font-medium bg-slate-900 text-white rounded-lg cursor-pointer"
           >
             Sign Out
@@ -486,7 +419,7 @@ function PharmacyWorkspace() {
         </div>
         <button
           type="button"
-          onClick={() => signOut(auth)}
+          onClick={handleSignOut}
           className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors cursor-pointer"
         >
           <LogOut className="w-3.5 h-3.5" />
