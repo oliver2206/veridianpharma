@@ -24,12 +24,13 @@ import {
   ApiError,
   asyncHandler,
   createAuthMiddleware,
+  createDatabaseSessionResolver,
+  getBootstrapAdminEmail,
   loadActiveStaff,
   requireAdmin,
-  type TokenVerifier,
+  validateRequestOrigin,
 } from './auth';
 
-const BOOTSTRAPPED_ADMIN_EMAIL = 'barbiebarn77@gmail.com';
 const DOSAGE_FORMS = ['Tablet', 'Capsule', 'Syrup', 'Injection', 'Cream', 'Inhaler', 'Drops', 'Other'];
 const PAYMENT_METHODS: PaymentMethod[] = ['Cash', 'Card', 'Insurance'];
 const ALERT_TYPES: AlertType[] = ['expired', 'expiring_soon', 'low_stock', 'out_of_stock'];
@@ -214,7 +215,7 @@ async function ensureStaffProfile(req: Request, database: Db): Promise<StaffMemb
       })
     : null;
   const role: UserRole =
-    email === BOOTSTRAPPED_ADMIN_EMAIL
+    email === getBootstrapAdminEmail()
       ? 'admin'
       : invite?.role === 'admin' || invite?.role === 'seller'
         ? invite.role
@@ -373,9 +374,10 @@ async function buildSaleRecord(
   return sale;
 }
 
-export function createPharmacyRouter(database: Db, verifyToken: TokenVerifier): Router {
+export function createPharmacyRouter(database: Db): Router {
   const router = Router();
-  router.use(createAuthMiddleware(verifyToken));
+  router.use(validateRequestOrigin);
+  router.use(createAuthMiddleware(createDatabaseSessionResolver(database)));
 
   router.post(
     '/profile/ensure',

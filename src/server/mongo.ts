@@ -23,6 +23,9 @@ export async function connectToMongo(): Promise<Db> {
     database.collection('staffInvites').createIndex({ email: 1 }),
     database.collection('sales').createIndex({ sellerUid: 1, saleDate: -1 }),
     database.collection('medicines').createIndex({ pharmacyBranch: 1, name: 1 }),
+    database.collection('authUsers').createIndex({ email: 1 }, { unique: true }),
+    database.collection('sessions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    database.collection('authTokens').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
   ]);
 
   return database;

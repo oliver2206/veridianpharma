@@ -2,7 +2,11 @@
 
 ## Authentication and authorization
 
-- Every data endpoint requires a valid Firebase ID token with `email_verified: true`.
+- Every data endpoint requires an unexpired MongoDB-backed session and a verified email.
+- Passwords use scrypt hashes with unique random salts. Session cookies are HttpOnly, SameSite=Strict, Secure in production, and contain opaque tokens whose hashes are stored in MongoDB.
+- Email verification and password-reset tokens are random, single-use, expiring tokens stored only as hashes.
+- Authentication endpoints are rate-limited, and browser request origins are checked against `APP_URL`.
+- The bootstrap administrator is provisioned from `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`; the password is never stored in source code.
 - Staff endpoints require an active staff profile. Only the verified bootstrap administrator or an active administrator can access admin endpoints.
 - A new profile receives the seller role by default. An administrator role is assigned only to the bootstrap administrator or when an administrator-created invite matches the authenticated email.
 - Staff directory and invite records are restricted to administrators. Sellers see only their own sales; administrators can see all sales.
@@ -18,4 +22,4 @@
 
 ## Verification
 
-`npm test` covers required authentication, rejection of invalid tokens, and verified-email enforcement. No live database is used by these tests.
+`npm test` covers session-cookie authentication and password/session-token hashing. No live database or SMTP provider is used by these tests.

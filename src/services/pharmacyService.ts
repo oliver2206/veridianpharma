@@ -1,8 +1,7 @@
-import type { User } from 'firebase/auth';
-import { auth } from '../lib/auth';
 import {
   PRODUCT_CLASSIFICATIONS,
 } from '../lib/pharmacyUtils';
+import type { AuthenticatedUser } from '../types/auth';
 import type {
   AlertAcknowledgment,
   AlertType,
@@ -21,14 +20,10 @@ async function apiRequest<T>(
   path: string,
   init: RequestInit = {}
 ): Promise<T> {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Sign in is required to access pharmacy records.');
-
-  const token = await user.getIdToken();
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
+    credentials: 'same-origin',
     headers: {
-      Authorization: `Bearer ${token}`,
       ...(init.body ? { 'Content-Type': 'application/json' } : {}),
       ...init.headers,
     },
@@ -72,14 +67,34 @@ function subscribe<T>(path: string, key: string, onData: (data: T[]) => void): (
   };
 }
 
-export async function ensureStaffProfile(user: User): Promise<StaffMember> {
-  if (auth.currentUser?.uid !== user.uid) {
-    throw new Error('The active sign-in does not match the requested staff profile.');
-  }
+export async function ensureStaffProfile(user: AuthenticatedUser): Promise<StaffMember> {
   const payload = await apiRequest<{ profile: StaffMember }>('/profile/ensure', {
     method: 'POST',
   });
+  if (payload.profile.uid !== user.uid) {
+    throw new Error('The server returned a staff profile for a different account.');
+  }
   return payload.profile;
+}
+
+export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
+  const response = await fetch('/api/auth/session', {
+    credentials: 'same-origin',
+  });
+  if (!response.ok) {
+    if (response.status === 401) return null;
+    throw new Error('Unable to check the current sign-in session.');
+  }
+  const payload = (await response.json()) as { user: AuthenticatedUser | null };
+  return payload.user;
+}
+
+export async function signOut(): Promise<void> {
+  const response = await fetch('/api/auth/logout', {
+    method: 'POST',
+    credentials: 'same-origin',
+  });
+  if (!response.ok) throw new Error('Unable to sign out. Please try again.');
 }
 
 export function subscribeMedicines(onData: (medicines: Medicine[]) => void): () => void {
