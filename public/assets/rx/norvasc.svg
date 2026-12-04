@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <rect width="120" height="120" rx="14" fill="#f8fafc"/>
+  <rect x="14" y="18" width="92" height="84" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+  <rect x="15" y="19" width="90" height="44" rx="6" fill="#475569"/>
+  <rect x="15" y="55" width="90" height="8" fill="#cbd5e1"/>
+  <text x="60" y="35" text-anchor="middle" font-family="Arial,sans-serif" font-weight="800" font-size="9.5" fill="#ffffff">NORVASC</text>
+  <text x="60" y="48" text-anchor="middle" font-family="Arial,sans-serif" font-weight="600" font-size="7.5" fill="#f8fafc">Amlodipine Besylate</text>
+  <rect x="24" y="70" width="72" height="16" rx="4" fill="#fef2f2" stroke="#fee2e2"/>
+  <text x="60" y="81" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="8" fill="#991b1b">10 mg</text>
+  <text x="60" y="96" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="6.5" fill="#b91c1c">Rx Prescription Required</text>
+</svg>

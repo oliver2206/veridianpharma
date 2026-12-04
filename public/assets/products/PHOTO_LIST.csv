@@ -1,0 +1,129 @@
+SKU,Medicine,Photo filename to use
+OTC-PAR-500B,Biogesic,OTC-PAR-500B.jpg
+OTC-PAR-120B,Biogesic for Kids Suspension,OTC-PAR-120B.jpg
+OTC-PAR-500R,RiteMED Paracetamol,OTC-PAR-500R.jpg
+OTC-PAR-500T,TGP Paracetamol,OTC-PAR-500T.jpg
+OTC-PAR-500F,Tempra Forte,OTC-PAR-500F.jpg
+OTC-PAR-120S,Calpol Pediatric Suspension,OTC-PAR-120S.jpg
+RX-MEF-500D,Dolfenal,RX-MEF-500D.jpg
+RX-MEF-500R,RiteMED Mefenamic Acid,RX-MEF-500R.jpg
+OTC-ALX-200,Alaxan FR,OTC-ALX-200.jpg
+OTC-IBU-200,Advil Liqui-Gels,OTC-IBU-200.jpg
+OTC-NEO-500,Neozep Forte,OTC-NEO-500.jpg
+OTC-BIO-500,Bioflu,OTC-BIO-500.jpg
+OTC-SLA-500,Solmux Advance,OTC-SLA-500.jpg
+OTC-SOL-500,Solmux,OTC-SOL-500.jpg
+OTC-MUC-030,Mucosolvan,OTC-MUC-030.jpg
+RX-SAL-100,Ventolin HFA Inhaler,RX-SAL-100.jpg
+RX-MON-010,Singulair,RX-MON-010.jpg
+RX-AMX-500A,Amoxil,RX-AMX-500A.jpg
+RX-AMX-500R,RiteMED Amoxicillin,RX-AMX-500R.jpg
+RX-COA-625,Augmentin,RX-COA-625.jpg
+RX-AZM-500,Zithromax,RX-AZM-500.jpg
+RX-CEF-500,RiteMED Cefalexin,RX-CEF-500.jpg
+RX-CIP-500,Ciprobay,RX-CIP-500.jpg
+OTC-CET-010Z,Zyrtec Allergy,OTC-CET-010Z.jpg
+OTC-CET-010A,Allerkid / Alnix,OTC-CET-010A.jpg
+OTC-CET-010R,RiteMED Cetirizine,OTC-CET-010R.jpg
+OTC-LOR-010,Claritin,OTC-LOR-010.jpg
+RX-LOS-050L,Lifezar,RX-LOS-050L.jpg
+RX-LOS-050R,RiteMED Losartan,RX-LOS-050R.jpg
+RX-AML-005N,Norvasc,RX-AML-005N.jpg
+RX-AML-005R,RiteMED Amlodipine,RX-AML-005R.jpg
+RX-ATR-020,Lipitor (Atorvastatin),RX-ATR-020.jpg
+RX-ATR-020R,RiteMED Atorvastatin,RX-ATR-020R.jpg
+RX-MET-500G,Glucophage,RX-MET-500G.jpg
+RX-MET-500R,RiteMED Metformin,RX-MET-500R.jpg
+OTC-KRM-178,Kremil-S,OTC-KRM-178.jpg
+RX-OMP-020,Omepron,RX-OMP-020.jpg
+OTC-LOP-002,Diatabs,OTC-LOP-002.jpg
+SUP-ENV-500,Enervon-C,SUP-ENV-500.jpg
+SUP-ENA-001,Enervon Activ,SUP-ENA-001.jpg
+SUP-POT-500,Poten-Cee,SUP-POT-500.jpg
+SUP-CNT-500,Ascorbic Acid + Zinc Centramed,SUP-CNT-500.jpg
+SUP-PTZ-500,Poten-Cee + Zinc,SUP-PTZ-500.jpg
+SUP-IMM-500,Immunpro,SUP-IMM-500.jpg
+SUP-CNZ-500,Conzace,SUP-CNZ-500.jpg
+SUP-CEN-ADV,Centrum Advance,SUP-CEN-ADV.jpg
+SUP-CEN-SLV,Centrum Silver Advance 50+,SUP-CEN-SLV.jpg
+SUP-STR-030,Stresstabs,SUP-STR-030.jpg
+SUP-NEU-B12,Neurobion,SUP-NEU-B12.jpg
+SUP-PHX-B12,Pharex B-Complex,SUP-PHX-B12.jpg
+SUP-MYR-400,Myra-E 400 IU,SUP-MYR-400.jpg
+SUP-FRT-800,Forti-D,SUP-FRT-800.jpg
+SUP-CAL-600,Caltrate Plus,SUP-CAL-600.jpg
+SUP-SAN-250,Sangobion,SUP-SAN-250.jpg
+SUP-FOL-005,Folart,SUP-FOL-005.jpg
+SUP-CEE-100T,Ceelin Chewables,SUP-CEE-100T.jpg
+SUP-CEE-030D,Ceelin Plus Oral Drops,SUP-CEE-030D.jpg
+SUP-CEE-120S,Ceelin Syrup,SUP-CEE-120S.jpg
+SUP-TIK-030D,Tiki-Tiki Plus Drops,SUP-TIK-030D.jpg
+SUP-PRP-120S,Propan TLC Syrup,SUP-PRP-120S.jpg
+SUP-RTM-500C,RiteMED Ascorbic Acid,SUP-RTM-500C.jpg
+SUP-RTM-B12,RiteMED Vitamin B-Complex,SUP-RTM-B12.jpg
+SUP-BWL-500,Bewell-C Zinc Protect,SUP-BWL-500.jpg
+SUP-CLS-001,Clusivol Plus,SUP-CLS-001.jpg
+SUP-PRI-001,Pro-Iron Multivitamins and Iron,SUP-PRI-001.jpg
+SUP-CPM-001,Calprem Calcium + Calcitriol + Zinc,SUP-CPM-001.jpg
+SUP-CTB-500,Ceetab Daily Ascorbic Acid,SUP-CTB-500.jpg
+SUP-DYZ-500,Dayzinc,SUP-DYZ-500.jpg
+SUP-PRC-500,Pearly-C,SUP-PRC-500.jpg
+SUP-CHF-001,Cherifer PGM Immunomax for Teens,SUP-CHF-001.jpg
+SUP-MX3-010,MX3 Coffee Mix,SUP-MX3-010.jpg
+SUP-ADC-500,Ad-C Plus,SUP-ADC-500.jpg
+SUP-CLV-600,Calvit Calcium + Vitamin D3,SUP-CLV-600.jpg
+SUP-CCN-500,Cecon Chewable Vitamin C,SUP-CCN-500.jpg
+SUP-BRC-015,Berocca Performance,SUP-BRC-015.jpg
+SUP-PHM-010,Pharmaton Essential,SUP-PHM-010.jpg
+SUP-PRC-Z500,Pure-C 'Z' Ascorbic Acid + Zinc,SUP-PRC-Z500.jpg
+SUP-NMD-1000,NatureMade Vitamin D3,SUP-NMD-1000.jpg
+RX-MUP-002,Bactroban Ointment,RX-MUP-002.jpg
+OTC-HYD-001,Cortaid Topical Cream,OTC-HYD-001.jpg
+OTC-IBU-400M,Medicol Advance,OTC-IBU-400M.jpg
+RX-NAP-550,Naprex,RX-NAP-550.jpg
+RX-CLX-200,Celebrex,RX-CLX-200.jpg
+RX-TRM-050,Tramadol Tramal,RX-TRM-050.jpg
+RX-DIC-050R,Diclofenac RiteMED,RX-DIC-050R.jpg
+OTC-LAG-600,Lagundi Ascof,OTC-LAG-600.jpg
+OTC-ROB-120,Robitussin DM,OTC-ROB-120.jpg
+OTC-AMB-030,Ambroxol RiteMED,OTC-AMB-030.jpg
+RX-SER-250,Seretide Accuhaler,RX-SER-250.jpg
+RX-SAL-NEB,Salbutamol Nebule,RX-SAL-NEB.jpg
+RX-CLA-500,Clarithromycin Klaricid,RX-CLA-500.jpg
+RX-COT-800,Cotrimoxazole Bactrim,RX-COT-800.jpg
+RX-DOX-100,Doxycycline,RX-DOX-100.jpg
+RX-MTZ-500,Metronidazole Flagyl,RX-MTZ-500.jpg
+RX-CFX-200,Cefixime Cefspan,RX-CFX-200.jpg
+RX-BIS-005,Concor,RX-BIS-005.jpg
+RX-CLO-075,Plavix,RX-CLO-075.jpg
+OTC-ASA-080,Aspilets,OTC-ASA-080.jpg
+RX-FUR-040,Furosemide Lasix,RX-FUR-040.jpg
+RX-ROS-010,Rosuvastatin Crestor,RX-ROS-010.jpg
+RX-TEL-040,Telmisartan Micardis,RX-TEL-040.jpg
+RX-SIT-050,Januvia,RX-SIT-050.jpg
+RX-GLI-002,Glimepiride Amaryl,RX-GLI-002.jpg
+RX-LEV-050,Euthyrox,RX-LEV-050.jpg
+RX-INS-MIX,Insulin Mixtard 30,RX-INS-MIX.jpg
+OTC-GAV-150,Gaviscon Double Action,OTC-GAV-150.jpg
+RX-ESO-040,Esomeprazole Nexium,RX-ESO-040.jpg
+OTC-BUS-010,Buscopan,OTC-BUS-010.jpg
+OTC-ORS-001,Oresol ORS,OTC-ORS-001.jpg
+RX-DOM-010,Domperidone Motilium,RX-DOM-010.jpg
+RX-FEX-060,Fexofenadine Telfast,RX-FEX-060.jpg
+OTC-DPH-025,Diphenhydramine Benadryl,OTC-DPH-025.jpg
+OTC-CLO-001,Canesten Cream,OTC-CLO-001.jpg
+RX-FUS-002,Fucidin Cream,RX-FUS-002.jpg
+OTC-POV-010,Betadine Solution,OTC-POV-010.jpg
+RX-GAB-300,Gabapentin Neurontin,RX-GAB-300.jpg
+RX-CLZ-002,Rivotril,RX-CLZ-002.jpg
+RX-DZP-005,Valium,RX-DZP-005.jpg
+RX-BET-016,Vertigon / Betahistine Serc,RX-BET-016.jpg
+RX-TAM-040,Tamsulosin Flomax,RX-TAM-040.jpg
+RX-FLA-200,Flavettes,RX-FLA-200.jpg
+SUP-CCD-600,Calcium Carbonate + Vit D,SUP-CCD-600.jpg
+SUP-GLC-500,Glucosamine Chondroitin,SUP-GLC-500.jpg
+SUP-OMG-1000,Omega-3 Fish Oil,SUP-OMG-1000.jpg
+DEV-THM-001,Digital Thermometer,DEV-THM-001.jpg
+DEV-MSK-050,Surgical Face Mask 50s,DEV-MSK-050.jpg
+DEV-ALC-500,Alcohol 70% Ethyl,DEV-ALC-500.jpg
+OTC-PAR-100T,Tempra Pediatric Drops,OTC-PAR-100T.jpg

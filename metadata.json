@@ -1,0 +1,6 @@
+{
+  "name": "Veridian Rx — Pharmacy Inventory & POS",
+  "description": "Real-time pharmacy inventory management, expiration alert system, role-based seller POS checkout, and day-by-day / hour-by-hour profit analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

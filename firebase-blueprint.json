@@ -1,0 +1,374 @@
+{
+  "entities": {
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Pharmacy staff account with role-based access control (admin or seller).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "seller"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "createdAt", "updatedAt"]
+    },
+    "StaffInvite": {
+      "title": "StaffInvite",
+      "description": "Admin-issued pre-authorization for a staff email and role.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "seller"]
+        },
+        "invitedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "displayName", "role", "invitedBy", "createdAt"]
+    },
+    "Medicine": {
+      "title": "Medicine",
+      "description": "Pharmacy medication inventory item with batch number, expiration date, cost/retail pricing, and live stock count.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "genericName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "sku": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "productClassification": {
+          "type": "string",
+          "enum": [
+            "Branded (Rx)",
+            "Generic (Rx)",
+            "Over-the-Counter (OTC)",
+            "Generic (OTC)",
+            "Controlled / Regulated (S2)",
+            "Vitamins & Supplements",
+            "Medical Supply & Devices",
+            "Herbal / Traditional"
+          ]
+        },
+        "dosageForm": {
+          "type": "string",
+          "enum": ["Tablet", "Capsule", "Syrup", "Injection", "Cream", "Inhaler", "Drops", "Other"]
+        },
+        "strength": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "batchNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "manufacturer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "storageLocation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "quantity": {
+          "type": "integer"
+        },
+        "boxCount": {
+          "type": "integer"
+        },
+        "banigPerBox": {
+          "type": "integer"
+        },
+        "pcsPerBanig": {
+          "type": "integer"
+        },
+        "minStockLevel": {
+          "type": "integer"
+        },
+        "costPrice": {
+          "type": "number"
+        },
+        "sellingPrice": {
+          "type": "number"
+        },
+        "expirationDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "requiresPrescription": {
+          "type": "boolean"
+        },
+        "pharmacyBranch": {
+          "type": "string",
+          "enum": ["main"]
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "genericName",
+        "sku",
+        "category",
+        "dosageForm",
+        "strength",
+        "batchNumber",
+        "manufacturer",
+        "storageLocation",
+        "quantity",
+        "minStockLevel",
+        "costPrice",
+        "sellingPrice",
+        "expirationDate",
+        "requiresPrescription",
+        "pharmacyBranch",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SaleRecord": {
+      "title": "SaleRecord",
+      "description": "Completed pharmacy checkout transaction with line items, seller attribution, day/hour indexing, and profit totals.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "receiptNumber": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40
+        },
+        "pharmacyBranch": {
+          "type": "string",
+          "enum": ["main"]
+        },
+        "saleDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "saleHour": {
+          "type": "integer"
+        },
+        "items": {
+          "type": "array"
+        },
+        "itemCount": {
+          "type": "integer"
+        },
+        "totalRevenue": {
+          "type": "number"
+        },
+        "totalCost": {
+          "type": "number"
+        },
+        "totalProfit": {
+          "type": "number"
+        },
+        "amountTendered": {
+          "type": "number"
+        },
+        "changeDue": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Cash", "Card", "Insurance"]
+        },
+        "customerLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "sellerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sellerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "voided"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "receiptNumber",
+        "pharmacyBranch",
+        "saleDate",
+        "saleHour",
+        "items",
+        "itemCount",
+        "totalRevenue",
+        "totalCost",
+        "totalProfit",
+        "paymentMethod",
+        "customerLabel",
+        "sellerUid",
+        "sellerName",
+        "status",
+        "createdAt"
+      ]
+    },
+    "AlertAcknowledgment": {
+      "title": "AlertAcknowledgment",
+      "description": "Staff acknowledgment log for an expiration or low-stock alert on a medicine batch.",
+      "type": "object",
+      "properties": {
+        "medicineId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "alertType": {
+          "type": "string",
+          "enum": ["expired", "expiring_soon", "low_stock", "out_of_stock"]
+        },
+        "pharmacyBranch": {
+          "type": "string",
+          "enum": ["main"]
+        },
+        "acknowledgedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "acknowledgedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "medicineId",
+        "alertType",
+        "pharmacyBranch",
+        "acknowledgedByUid",
+        "acknowledgedByName",
+        "note",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/staff/{userId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Staff profiles with RBAC roles and PII isolation."
+    },
+    "/staffInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/StaffInvite" },
+      "description": "Admin-managed role invitations matched by verified email."
+    },
+    "/medicines/{medicineId}": {
+      "schema": { "$ref": "#/entities/Medicine" },
+      "description": "Real-time pharmacy medicine inventory and batch expiration catalog."
+    },
+    "/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/SaleRecord" },
+      "description": "Immutable POS checkout receipts indexed by saleDate and saleHour."
+    },
+    "/alertAcks/{ackId}": {
+      "schema": { "$ref": "#/entities/AlertAcknowledgment" },
+      "description": "Staff acknowledgments for expiration and stock alerts."
+    }
+  }
+}
