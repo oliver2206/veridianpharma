@@ -4,6 +4,8 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import express from 'express';
+import type { Db } from 'mongodb';
+import { createAuthRouter } from './authApi';
 import {
   createAuthMiddleware,
   hashPassword,
@@ -101,6 +103,91 @@ test('hashes passwords with unique salts and verifies only the matching password
   assert.equal(await verifyPassword('a-secure-password', firstHash), true);
   assert.equal(await verifyPassword('incorrect-password', firstHash), false);
   assert.equal(await verifyPassword('a-secure-password', 'invalid-hash'), false);
+});
+
+test('changes password only after verifying the current password and revokes other sessions', async () => {
+  const sessionToken = 'current-password-session';
+  const currentSessionId = hashSessionToken(sessionToken);
+  const user = {
+    _id: 'staff-1',
+    uid: 'staff-1',
+    email: 'staff@example.com',
+    displayName: 'Pharmacy Staff',
+    passwordHash: await hashPassword('current-password-123'),
+    emailVerified: true,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  const sessions = [
+    { _id: currentSessionId, uid: user.uid, expiresAt: new Date(Date.now() + 60_000) },
+    { _id: hashSessionToken('other-session'), uid: user.uid, expiresAt: new Date(Date.now() + 60_000) },
+  ];
+  const collections = {
+    authUsers: {
+      findOne: async (filter: { uid?: string }) => filter.uid === user.uid ? user : null,
+      updateOne: async (
+        filter: { uid: string; passwordHash: string },
+        update: { $set: { passwordHash: string; updatedAt: Date } }
+      ) => {
+        if (filter.uid !== user.uid || filter.passwordHash !== user.passwordHash) {
+          return { matchedCount: 0 };
+        }
+        user.passwordHash = update.$set.passwordHash;
+        user.updatedAt = update.$set.updatedAt;
+        return { matchedCount: 1 };
+      },
+    },
+    sessions: {
+      findOne: async (filter: { _id: string; expiresAt: { $gt: Date } }) =>
+        sessions.find(
+          (session) => session._id === filter._id && session.expiresAt > filter.expiresAt.$gt
+        ) ?? null,
+      deleteMany: async (filter: { uid: string; _id?: { $ne: string } }) => {
+        const remaining = sessions.filter(
+          (session) =>
+            session.uid !== filter.uid ||
+            (filter._id?.$ne !== undefined && session._id === filter._id.$ne)
+        );
+        sessions.splice(0, sessions.length, ...remaining);
+        return { deletedCount: 2 - remaining.length };
+      },
+    },
+    authTokens: {},
+  };
+  const database = {
+    collection: (name: keyof typeof collections) => collections[name],
+  } as unknown as Db;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/auth', createAuthRouter(database));
+
+  const server = createServer(app);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address() as AddressInfo;
+  try {
+    const request = (currentPassword: string) =>
+      fetch(`http://127.0.0.1:${address.port}/api/auth/password/change`, {
+        method: 'POST',
+        headers: {
+          Cookie: `veridian_session=${sessionToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ currentPassword, newPassword: 'new-password-456' }),
+      });
+
+    const rejected = await request('incorrect-current-password');
+    assert.equal(rejected.status, 400);
+    assert.deepEqual(await rejected.json(), { error: 'Current password is incorrect.' });
+    assert.equal(await verifyPassword('current-password-123', user.passwordHash), true);
+
+    const accepted = await request('current-password-123');
+    assert.equal(accepted.status, 200);
+    assert.equal(await verifyPassword('new-password-456', user.passwordHash), true);
+    assert.deepEqual(sessions.map((session) => session._id), [currentSessionId]);
+  } finally {
+    server.close();
+  }
 });
 
 test('stores only a one-way digest of session tokens', () => {

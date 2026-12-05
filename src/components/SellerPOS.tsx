@@ -25,6 +25,7 @@ import {
   SaleRecord,
   StaffMember,
 } from '../types/pharmacy';
+import { DrugImage } from './DrugImage';
 
 interface SellerPOSProps {
   medicines: Medicine[];
@@ -87,6 +88,7 @@ export function SellerPOS({
         m.name.toLowerCase().includes(q) ||
         m.genericName.toLowerCase().includes(q) ||
         m.sku.toLowerCase().includes(q) ||
+        (m.brand ?? '').toLowerCase().includes(q) ||
         m.batchNumber.toLowerCase().includes(q) ||
         m.manufacturer.toLowerCase().includes(q) ||
         classification.toLowerCase().includes(q)
@@ -372,15 +374,24 @@ export function SellerPOS({
                         className={`p-4 space-y-3 ${isExpired ? 'bg-red-50/40' : ''}`}
                       >
                         <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="font-semibold text-slate-900 text-sm">{med.name}</p>
-                            <p className="text-xs text-slate-500 mt-0.5">
-                              {med.genericName} · {med.strength} {med.dosageForm}
-                            </p>
-                            <p className="text-xs text-slate-600 mt-0.5">
-                              <span className="font-medium text-emerald-800">{classification}</span> ·{' '}
-                              {med.manufacturer}
-                            </p>
+                          <div className="flex min-w-0 items-start gap-3">
+                            <DrugImage
+                              sku={med.sku}
+                              imageUrl={med.imageUrl}
+                              alt={`${med.name} product`}
+                              className="h-12 w-12 shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-1"
+                            />
+                            <div className="min-w-0">
+                              <p className="font-semibold text-slate-900 text-sm">{med.name}</p>
+                              {med.brand && <p className="text-xs text-emerald-800 mt-0.5">Brand: {med.brand}</p>}
+                              <p className="text-xs text-slate-500 mt-0.5">
+                                {med.genericName} · {med.strength} {med.dosageForm}
+                              </p>
+                              <p className="text-xs text-slate-600 mt-0.5">
+                                <span className="font-medium text-emerald-800">{classification}</span> ·{' '}
+                                {med.manufacturer}
+                              </p>
+                            </div>
                           </div>
                           <p className="font-mono font-semibold text-sm text-slate-900 tabular-nums shrink-0">
                             {formatCurrency(med.sellingPrice)}
@@ -492,16 +503,25 @@ export function SellerPOS({
                             }`}
                           >
                             <td className="py-3 px-4 align-top">
-                              <p className="font-semibold text-slate-900">
-                                {med.name}
-                              </p>
-                              <p className="text-xs text-slate-500 mt-0.5">
-                                {med.genericName} · {med.strength} {med.dosageForm}
-                              </p>
-                              <p className="text-xs text-slate-600 mt-0.5">
-                                <span className="font-medium text-emerald-800">{classification}</span>{' '}
-                                · {med.manufacturer}
-                              </p>
+                              <div className="flex items-start gap-3">
+                                <DrugImage
+                                  sku={med.sku}
+                                  imageUrl={med.imageUrl}
+                                  alt={`${med.name} product`}
+                                  className="h-12 w-12 shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-1"
+                                />
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-slate-900">{med.name}</p>
+                                  {med.brand && <p className="text-xs text-emerald-800 mt-0.5">Brand: {med.brand}</p>}
+                                  <p className="text-xs text-slate-500 mt-0.5">
+                                    {med.genericName} · {med.strength} {med.dosageForm}
+                                  </p>
+                                  <p className="text-xs text-slate-600 mt-0.5">
+                                    <span className="font-medium text-emerald-800">{classification}</span>{' '}
+                                    · {med.manufacturer}
+                                  </p>
+                                </div>
+                              </div>
                             </td>
                             <td className="py-3 px-3 align-top text-xs text-slate-600 tabular-nums">
                               <p className="font-mono text-slate-800">{med.batchNumber}</p>

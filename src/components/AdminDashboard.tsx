@@ -39,6 +39,7 @@ import {
   UserRole,
 } from '../types/pharmacy';
 import { ExpiryTrackerView } from './ExpiryTrackerView';
+import { DrugImage } from './DrugImage';
 import { MedicineModal } from './MedicineModal';
 import { SalesAnalyticsView } from './SalesAnalyticsView';
 
@@ -196,6 +197,7 @@ export function AdminDashboard({
         m.name.toLowerCase().includes(q) ||
         m.genericName.toLowerCase().includes(q) ||
         m.sku.toLowerCase().includes(q) ||
+        (m.brand ?? '').toLowerCase().includes(q) ||
         m.batchNumber.toLowerCase().includes(q) ||
         m.manufacturer.toLowerCase().includes(q) ||
         classification.toLowerCase().includes(q)
@@ -1264,14 +1266,25 @@ export function AdminDashboard({
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="font-semibold text-sm text-slate-900">{med.name}</p>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          {med.genericName} · {med.strength} {med.dosageForm} · {med.category}
-                        </p>
-                        <p className="text-xs text-slate-600 mt-0.5">
-                          <span className="font-medium text-emerald-800">{classification}</span> ·{' '}
-                          {med.manufacturer}
-                        </p>
+                        <div className="flex items-start gap-3">
+                          <DrugImage
+                            sku={med.sku}
+                            imageUrl={med.imageUrl}
+                            alt={`${med.name} product`}
+                            className="h-12 w-12 shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-1"
+                          />
+                          <div className="min-w-0">
+                            <p className="font-semibold text-sm text-slate-900">{med.name}</p>
+                            {med.brand && <p className="text-xs text-emerald-800 mt-0.5">Brand: {med.brand}</p>}
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              {med.genericName} · {med.strength} {med.dosageForm} · {med.category}
+                            </p>
+                            <p className="text-xs text-slate-600 mt-0.5">
+                              <span className="font-medium text-emerald-800">{classification}</span> ·{' '}
+                              {med.manufacturer}
+                            </p>
+                          </div>
+                        </div>
                       </div>
                       <div className="text-right shrink-0 tabular-nums">
                         <p className="font-mono text-sm font-semibold text-slate-900">
@@ -1379,7 +1392,7 @@ export function AdminDashboard({
                             type="button"
                             onClick={() => setConfirmDeleteId(med.id)}
                             aria-label="Delete batch"
-                            className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-slate-500 hover:text-red-600 hover:bg-red-50 border border-slate-200 rounded-md transition-colors cursor-pointer"
+                            className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-red-700 hover:text-red-800 hover:bg-red-100 border border-slate-200 rounded-md transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1429,13 +1442,24 @@ export function AdminDashboard({
                         }`}
                       >
                         <td className="py-3 px-4 align-top">
-                          <p className="font-semibold text-slate-900">{med.name}</p>
-                          <p className="text-xs text-slate-500 mt-0.5">
-                            {med.genericName} · {med.strength} {med.dosageForm} · {med.category}
-                          </p>
-                          <p className="text-xs font-medium text-emerald-800 mt-0.5">
-                            {classification}
-                          </p>
+                          <div className="flex items-start gap-3">
+                            <DrugImage
+                              sku={med.sku}
+                              imageUrl={med.imageUrl}
+                              alt={`${med.name} product`}
+                              className="h-12 w-12 shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-1"
+                            />
+                            <div className="min-w-0">
+                              <p className="font-semibold text-slate-900">{med.name}</p>
+                              {med.brand && <p className="text-xs text-emerald-800 mt-0.5">Brand: {med.brand}</p>}
+                              <p className="text-xs text-slate-500 mt-0.5">
+                                {med.genericName} · {med.strength} {med.dosageForm} · {med.category}
+                              </p>
+                              <p className="text-xs font-medium text-emerald-800 mt-0.5">
+                                {classification}
+                              </p>
+                            </div>
+                          </div>
                         </td>
                         <td className="py-3 px-3 align-top text-xs tabular-nums">
                           <p className="font-medium text-slate-900">{med.manufacturer}</p>
@@ -1537,7 +1561,7 @@ export function AdminDashboard({
                                 type="button"
                                 onClick={() => setConfirmDeleteId(med.id)}
                                 title="Delete batch"
-                                className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
+                                className="p-1.5 text-red-700 hover:text-red-800 hover:bg-red-100 rounded-md transition-colors cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>

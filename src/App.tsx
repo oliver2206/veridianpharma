@@ -12,8 +12,10 @@ import {
   ShieldCheck,
   ShoppingBag,
   Users,
+  UserRound,
   X,
 } from 'lucide-react';
+import { AccountSettings } from './components/AccountSettings';
 import { AdminDashboard, AdminSection } from './components/AdminDashboard';
 import { AuthGate } from './components/AuthGate';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -41,13 +43,15 @@ import {
 
 type WorkspaceView =
   | { panel: 'admin'; section: AdminSection }
-  | { panel: 'seller'; tab: 'pos' | 'history' };
+  | { panel: 'seller'; tab: 'pos' | 'history' }
+  | { panel: 'account' };
 
 function PharmacyWorkspace() {
   const [authReady, setAuthReady] = useState(false);
   const [authUser, setAuthUser] = useState<AuthenticatedUser | null>(null);
   const [staffProfile, setStaffProfile] = useState<StaffMember | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [forceAuthGate, setForceAuthGate] = useState(() => window.location.hash.startsWith('#reset='));
 
   const [medicines, setMedicines] = useState<Medicine[]>([]);
   const [sales, setSales] = useState<SaleRecord[]>([]);
@@ -82,6 +86,7 @@ function PharmacyWorkspace() {
   };
 
   const handleAuthenticated = async (user: AuthenticatedUser) => {
+    setForceAuthGate(false);
     setAuthUser(user);
     await loadStaffForVerifiedUser(user);
   };
@@ -118,6 +123,14 @@ function PharmacyWorkspace() {
     return () => {
       active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      setForceAuthGate(window.location.hash.startsWith('#reset='));
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
   useEffect(() => {
@@ -169,6 +182,10 @@ function PharmacyWorkspace() {
         </div>
       </div>
     );
+  }
+
+  if (forceAuthGate) {
+    return <AuthGate onAuthenticated={handleAuthenticated} />;
   }
 
   if (!authUser) {
@@ -248,7 +265,9 @@ function PharmacyWorkspace() {
     !isAdmin && view.panel === 'admin' ? { panel: 'seller', tab: 'pos' } : view;
 
   const breadcrumbLabel =
-    effectiveView.panel === 'seller'
+    effectiveView.panel === 'account'
+      ? 'Account & Security'
+      : effectiveView.panel === 'seller'
       ? effectiveView.tab === 'pos'
         ? 'Seller Panel / POS Checkout'
         : 'Seller Panel / My Shift Sales'
@@ -406,6 +425,25 @@ function PharmacyWorkspace() {
             <span className="truncate">My Shift Sales</span>
           </button>
         </div>
+
+        <div className="space-y-1">
+          <p className="px-3 py-1 text-xs font-medium text-slate-400">Personal</p>
+          <button
+            type="button"
+            onClick={() => {
+              setView({ panel: 'account' });
+              setMobileNavOpen(false);
+            }}
+            className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-lg transition-colors cursor-pointer ${
+              effectiveView.panel === 'account'
+                ? 'bg-emerald-700 text-white'
+                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+            }`}
+          >
+            <UserRound className="w-4 h-4 shrink-0" />
+            <span className="truncate">Account &amp; Security</span>
+          </button>
+        </div>
       </nav>
 
       <div className="p-4 border-t border-slate-800 space-y-3">
@@ -495,7 +533,7 @@ function PharmacyWorkspace() {
               </span>
             </button>
 
-            {isAdmin && (
+            {isAdmin && effectiveView.panel === 'admin' && effectiveView.section === 'inventory' && (
               <>
                 <button
                   type="button"
@@ -554,7 +592,9 @@ function PharmacyWorkspace() {
             </div>
           )}
 
-          {effectiveView.panel === 'admin' ? (
+          {effectiveView.panel === 'account' ? (
+            <AccountSettings account={staffProfile} />
+          ) : effectiveView.panel === 'admin' ? (
             <AdminDashboard
               section={effectiveView.section}
               medicines={medicines}

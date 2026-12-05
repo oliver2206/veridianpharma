@@ -6,6 +6,7 @@ import { createEntityId } from '../lib/pharmacyUtils';
 import {
   ApiError,
   asyncHandler,
+  createAuthMiddleware,
   createDatabaseSessionResolver,
   createSessionToken,
   getBootstrapAdminEmail,
@@ -173,7 +174,10 @@ export function createAuthRouter(database: Db): Router {
     legacyHeaders: false,
     message: { error: 'Too many authentication attempts. Try again later.' },
   });
-  router.use(['/login', '/register', '/resend-verification', '/password-reset/request'], authAttemptLimiter);
+  router.use(
+    ['/login', '/register', '/resend-verification', '/password-reset/request', '/password/change'],
+    authAttemptLimiter
+  );
 
   router.get('/session', asyncHandler(async (req, res) => {
     const token = readSessionCookie(req);
@@ -278,6 +282,39 @@ export function createAuthRouter(database: Db): Router {
     res.status(204).end();
   }));
 
+  router.post('/password/change', createAuthMiddleware(resolveSession), asyncHandler(async (req, res) => {
+    const identity = req.identity;
+    if (!identity) throw new ApiError(401, 'Sign in is required.');
+    const body = getBody(req);
+    const currentPassword = getPassword(body.currentPassword, 1);
+    const newPassword = getPassword(body.newPassword);
+    if (currentPassword === newPassword) {
+      throw new ApiError(400, 'Choose a new password that differs from your current password.');
+    }
+
+    const user = await users.findOne({ uid: identity.uid });
+    if (!user || !(await verifyPassword(currentPassword, user.passwordHash))) {
+      throw new ApiError(400, 'Current password is incorrect.');
+    }
+
+    const result = await users.updateOne(
+      { uid: identity.uid, passwordHash: user.passwordHash },
+      { $set: { passwordHash: await hashPassword(newPassword), updatedAt: new Date() } }
+    );
+    if (result.matchedCount !== 1) {
+      throw new ApiError(409, 'Your password changed before this request completed. Try again.');
+    }
+
+    const sessionToken = readSessionCookie(req);
+    if (sessionToken) {
+      await sessions.deleteMany({
+        uid: identity.uid,
+        _id: { $ne: hashSessionToken(sessionToken) },
+      });
+    }
+    res.json({ message: 'Password changed. Other signed-in sessions have been signed out.' });
+  }));
+
   router.post('/verify-email', asyncHandler(async (req, res) => {
     const body = getBody(req);
     const token = typeof body.token === 'string' ? body.token : '';
@@ -359,6 +396,7 @@ export function createAuthRouter(database: Db): Router {
     );
     if (result.matchedCount !== 1) throw new ApiError(400, 'Password reset link is invalid or expired.');
     await sessions.deleteMany({ uid: record.uid });
+    clearSessionCookie(res);
     res.json({ message: 'Password updated. Sign in with your new password.' });
   }));
 

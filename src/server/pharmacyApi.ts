@@ -1,5 +1,5 @@
 import { Router, type ErrorRequestHandler, type Request, type RequestHandler } from 'express';
-import type { ClientSession, Db, Document, Filter } from 'mongodb';
+import type { Db, Document, Filter } from 'mongodb';
 import {
   createEntityId,
   getDaysUntilExpiry,
@@ -20,6 +20,8 @@ import type {
   StaffMember,
   UserRole,
 } from '../types/pharmacy';
+import { decodeProductImageDataUrl } from './productImage';
+import { createInventoryStore, type InventoryStore } from './inventoryStore';
 import {
   ApiError,
   asyncHandler,
@@ -98,14 +100,24 @@ function readBoolean(
   return value;
 }
 
+function readProductImageDataUrl(body: Record<string, unknown>, optional = false): string | undefined {
+  const value = body.imageData;
+  if (value === undefined && optional) return undefined;
+  if (value === '') return '';
+  if (typeof value !== 'string' || !decodeProductImageDataUrl(value)) {
+    throw new ApiError(400, 'Product image must be a supported JPEG, PNG, or WebP under 700 KB.');
+  }
+  return value;
+}
+
 function sanitizeMedicineInput(body: Record<string, unknown>): Omit<MedicineFormValues, 'productClassification'> & {
   productClassification: MedicineFormValues['productClassification'];
 } {
   const allowed = [
-    'name', 'genericName', 'sku', 'category', 'productClassification', 'dosageForm',
+    'name', 'brand', 'genericName', 'sku', 'category', 'productClassification', 'dosageForm',
     'strength', 'batchNumber', 'manufacturer', 'storageLocation', 'quantity', 'boxCount',
     'banigPerBox', 'pcsPerBanig', 'minStockLevel', 'costPrice', 'sellingPrice',
-    'expirationDate', 'requiresPrescription',
+    'expirationDate', 'requiresPrescription', 'imageData',
   ];
   assertOnlyKeys(body, allowed);
 
@@ -117,9 +129,11 @@ function sanitizeMedicineInput(body: Record<string, unknown>): Omit<MedicineForm
       : 'Over-the-Counter (OTC)';
   const dosageForm = readString(body, 'dosageForm', 20);
   if (!DOSAGE_FORMS.includes(dosageForm || '')) throw new ApiError(400, 'dosageForm is invalid.');
+  const imageData = readProductImageDataUrl(body, true);
 
   return {
     name: readString(body, 'name', 120) || '',
+    brand: readString(body, 'brand', 100, false) ?? '',
     genericName: readString(body, 'genericName', 120) || '',
     sku: (readString(body, 'sku', 40) || '').toUpperCase(),
     category: readString(body, 'category', 60) || '',
@@ -138,19 +152,20 @@ function sanitizeMedicineInput(body: Record<string, unknown>): Omit<MedicineForm
     sellingPrice: readNumber(body, 'sellingPrice', 0, 1000000) || 0,
     expirationDate: readString(body, 'expirationDate', 10) || '',
     requiresPrescription: readBoolean(body, 'requiresPrescription') || false,
+    ...(imageData !== undefined ? { imageData } : {}),
   };
 }
 
 function sanitizeMedicineUpdate(body: Record<string, unknown>): Record<string, unknown> {
   const fields: Record<string, [number, boolean?]> = {
-    name: [120], genericName: [120], sku: [40], category: [60],
+    name: [120], brand: [100], genericName: [120], sku: [40], category: [60],
     strength: [40], batchNumber: [50], manufacturer: [100], storageLocation: [40],
     expirationDate: [10],
   };
   const allowed = [
     ...Object.keys(fields), 'productClassification', 'dosageForm', 'quantity', 'boxCount',
     'banigPerBox', 'pcsPerBanig', 'minStockLevel', 'costPrice', 'sellingPrice',
-    'requiresPrescription',
+    'requiresPrescription', 'imageData',
   ];
   assertOnlyKeys(body, allowed);
   const updates: Record<string, unknown> = {};
@@ -184,6 +199,9 @@ function sanitizeMedicineUpdate(body: Record<string, unknown>): Record<string, u
   }
   if (body.requiresPrescription !== undefined) {
     updates.requiresPrescription = readBoolean(body, 'requiresPrescription');
+  }
+  if (body.imageData !== undefined) {
+    updates.imageData = readProductImageDataUrl(body);
   }
   if (Object.keys(updates).length === 0) throw new ApiError(400, 'At least one field is required.');
   return updates;
@@ -245,12 +263,11 @@ async function ensureStaffProfile(req: Request, database: Db): Promise<StaffMemb
   }
 }
 
-async function buildSaleRecord(
-  database: Db,
-  session: ClientSession,
+function buildSaleRecord(
+  inventory: InventoryStore,
   body: Record<string, unknown>,
   seller: StaffMember
-): Promise<SaleRecord> {
+): SaleRecord {
   assertOnlyKeys(body, ['cartItems', 'paymentMethod', 'amountTendered', 'customerLabel']);
   const items = body.cartItems;
   if (!Array.isArray(items) || items.length < 1 || items.length > 25) {
@@ -278,18 +295,13 @@ async function buildSaleRecord(
     throw new ApiError(400, 'amountTendered must be a non-negative number.');
   }
 
-  const medicinesCollection = database.collection<MongoDocument<Medicine>>('medicines');
-  const salesCollection = database.collection<MongoDocument<SaleRecord>>('sales');
   const saleItems: SaleItem[] = [];
   let itemCount = 0;
   let totalRevenue = 0;
   let totalCost = 0;
 
   for (const item of cartItems) {
-    const medicine = await medicinesCollection.findOne(
-      { _id: item.medicineId, pharmacyBranch: 'main' },
-      { session }
-    );
+    const medicine = inventory.get(item.medicineId);
     if (!medicine) throw new ApiError(404, `Medicine record ${item.medicineId} was not found.`);
     if (getDaysUntilExpiry(medicine.expirationDate) < 0) {
       throw new ApiError(409, `${medicine.name} (${medicine.batchNumber}) is expired and cannot be dispensed.`);
@@ -314,15 +326,6 @@ async function buildSaleRecord(
     itemCount += item.quantity;
     totalRevenue += lineRevenue;
     totalCost += lineCost;
-
-    const update = await medicinesCollection.updateOne(
-      { _id: medicine.id, quantity: medicine.quantity },
-      { $set: { quantity: medicine.quantity - item.quantity, updatedAt: new Date() } },
-      { session }
-    );
-    if (update.modifiedCount !== 1) {
-      throw new ApiError(409, `Stock for ${medicine.name} changed during checkout. Please try again.`);
-    }
   }
 
   totalRevenue = Number(totalRevenue.toFixed(2));
@@ -347,8 +350,7 @@ async function buildSaleRecord(
 
   const now = new Date();
   const saleId = createEntityId('sale');
-  const sale: MongoDocument<SaleRecord> = {
-    _id: saleId,
+  const sale: SaleRecord = {
     id: saleId,
     receiptNumber: `VRX-${getLocalDateString(now).replace(/-/g, '').slice(4)}-${String(now.getTime()).slice(-5)}`,
     pharmacyBranch: 'main',
@@ -370,12 +372,12 @@ async function buildSaleRecord(
     status: 'completed',
     createdAt: now,
   };
-  await salesCollection.insertOne(sale, { session });
   return sale;
 }
 
 export function createPharmacyRouter(database: Db): Router {
   const router = Router();
+  const inventory = createInventoryStore();
   router.use(validateRequestOrigin);
   router.use(createAuthMiddleware(createDatabaseSessionResolver(database)));
 
@@ -392,12 +394,26 @@ export function createPharmacyRouter(database: Db): Router {
   router.use(requireActiveStaff);
 
   router.get('/medicines', asyncHandler(async (_req, res) => {
-    const medicines = await database
-      .collection<MongoDocument<Medicine>>('medicines')
-      .find({ pharmacyBranch: 'main' })
-      .sort({ name: 1 })
-      .toArray();
+    const medicines = inventory.list().map(({ imageData: _imageData, imageVersion, ...medicine }) => ({
+      ...medicine,
+      ...(imageVersion
+        ? { imageUrl: `/api/data/medicines/${encodeURIComponent(medicine.id)}/image?v=${encodeURIComponent(imageVersion)}` }
+        : {}),
+    }));
     res.json({ medicines });
+  }));
+
+  router.get('/medicines/:id/image', asyncHandler(async (req, res) => {
+    const medicineId = req.params.id;
+    assertId(medicineId);
+    const medicine = inventory.get(medicineId);
+    const image = decodeProductImageDataUrl(medicine?.imageData);
+    if (!image) throw new ApiError(404, 'Product image was not found.');
+    res
+      .type(image.contentType)
+      .set('Cache-Control', 'private, max-age=3600')
+      .set('X-Content-Type-Options', 'nosniff')
+      .send(image.data);
   }));
 
   router.get('/sales', asyncHandler(async (req, res) => {
@@ -446,16 +462,16 @@ export function createPharmacyRouter(database: Db): Router {
     }
     const id = createEntityId('med');
     const now = new Date();
-    const medicine: MongoDocument<Medicine> = {
-      _id: id,
+    const medicine: Medicine = {
       id,
       ...values,
+      ...(values.imageData ? { imageVersion: createEntityId('img') } : {}),
       pharmacyBranch: 'main',
       createdBy: admin.uid,
       createdAt: now,
       updatedAt: now,
     };
-    await database.collection<MongoDocument<Medicine>>('medicines').insertOne(medicine);
+    await inventory.runExclusive(() => inventory.add(medicine));
     res.status(201).json({ id });
   }));
 
@@ -464,28 +480,40 @@ export function createPharmacyRouter(database: Db): Router {
     assertId(medicineId);
     const updates = sanitizeMedicineUpdate(objectBody(req.body));
     const staff = req.staff!;
-    const medicineCollection = database.collection<MongoDocument<Medicine>>('medicines');
-    const existing = await medicineCollection.findOne({ _id: medicineId, pharmacyBranch: 'main' });
-    if (!existing) throw new ApiError(404, 'Medicine record was not found.');
-    if (staff.role !== 'admin') {
-      if (Object.keys(updates).some((key) => key !== 'quantity')) {
-        throw new ApiError(403, 'Sellers may only decrease medicine stock.');
-      }
-      if (typeof updates.quantity !== 'number' || updates.quantity >= existing.quantity) {
-        throw new ApiError(403, 'Sellers may only decrease medicine stock.');
-      }
-    }
     if (
       typeof updates.expirationDate === 'string' &&
       !/^\d{4}-\d{2}-\d{2}$/.test(updates.expirationDate)
     ) {
       throw new ApiError(400, 'expirationDate must use YYYY-MM-DD format.');
     }
-    const result = await medicineCollection.updateOne(
-      { _id: medicineId, pharmacyBranch: 'main' },
-      { $set: { ...updates, updatedAt: new Date() } }
-    );
-    if (result.matchedCount !== 1) throw new ApiError(404, 'Medicine record was not found.');
+    await inventory.runExclusive(() => {
+      const existing = inventory.get(medicineId);
+      if (!existing) throw new ApiError(404, 'Medicine record was not found.');
+      const hasImageUpdate = Object.prototype.hasOwnProperty.call(updates, 'imageData');
+      const imageData = updates.imageData;
+      if (staff.role !== 'admin') {
+        if (hasImageUpdate || Object.keys(updates).some((key) => key !== 'quantity')) {
+          throw new ApiError(403, 'Sellers may only decrease medicine stock.');
+        }
+        if (typeof updates.quantity !== 'number' || updates.quantity >= existing.quantity) {
+          throw new ApiError(403, 'Sellers may only decrease medicine stock.');
+        }
+      }
+
+      const medicineUpdates = { ...updates } as Partial<Medicine>;
+      if (hasImageUpdate) {
+        if (typeof imageData !== 'string') throw new ApiError(400, 'imageData must be a string.');
+        if (imageData) {
+          medicineUpdates.imageVersion = createEntityId('img');
+        } else {
+          medicineUpdates.imageData = undefined;
+          delete medicineUpdates.imageVersion;
+        }
+      }
+      if (inventory.update(medicineId, medicineUpdates) === undefined) {
+        throw new ApiError(404, 'Medicine record was not found.');
+      }
+    });
     res.status(204).end();
   }));
 
@@ -493,24 +521,20 @@ export function createPharmacyRouter(database: Db): Router {
     requireAdmin(req);
     const medicineId = req.params.id;
     assertId(medicineId);
-    const result = await database.collection<MongoDocument<Medicine>>('medicines')
-      .deleteOne({ _id: medicineId, pharmacyBranch: 'main' });
-    if (result.deletedCount !== 1) throw new ApiError(404, 'Medicine record was not found.');
+    const deleted = await inventory.runExclusive(() => inventory.delete(medicineId));
+    if (!deleted) throw new ApiError(404, 'Medicine record was not found.');
     res.status(204).end();
   }));
 
   router.post('/sales/checkout', asyncHandler(async (req, res) => {
-    const session = database.client.startSession();
-    try {
-      let sale: SaleRecord | undefined;
-      await session.withTransaction(async () => {
-        sale = await buildSaleRecord(database, session, objectBody(req.body), req.staff!);
-      });
-      if (!sale) throw new Error('Checkout transaction did not complete.');
-      res.status(201).json({ sale });
-    } finally {
-      await session.endSession();
-    }
+    const sale = await inventory.runExclusive(async () => {
+      const nextSale = buildSaleRecord(inventory, objectBody(req.body), req.staff!);
+      const saleDocument: MongoDocument<SaleRecord> = { ...nextSale, _id: nextSale.id };
+      await database.collection<MongoDocument<SaleRecord>>('sales').insertOne(saleDocument);
+      for (const item of nextSale.items) inventory.decreaseStock(item.medicineId, item.quantity);
+      return nextSale;
+    });
+    res.status(201).json({ sale });
   }));
 
   router.post('/sales/:id/void', asyncHandler(async (req, res) => {
@@ -536,9 +560,7 @@ export function createPharmacyRouter(database: Db): Router {
     if (!ALERT_TYPES.includes(body.alertType as AlertType)) {
       throw new ApiError(400, 'alertType is invalid.');
     }
-    const medicineExists = await database.collection<MongoDocument<Medicine>>('medicines')
-      .findOne({ _id: medicineId, pharmacyBranch: 'main' }, { projection: { _id: 1 } });
-    if (!medicineExists) throw new ApiError(400, 'The medicine for this alert was not found.');
+    if (!inventory.get(medicineId)) throw new ApiError(400, 'The medicine for this alert was not found.');
 
     const ackId = sanitizeId(`ack_${medicineId}_${body.alertType}`);
     const ack: MongoDocument<AlertAcknowledgment> = {
@@ -628,40 +650,22 @@ export function createPharmacyRouter(database: Db): Router {
     const today = new Date();
     const medicines = getSeedMedicines(today);
     const sales = getSeedSales(medicines, today);
-    const medicineCollection = database.collection<MongoDocument<Medicine>>('medicines');
     const saleCollection = database.collection<MongoDocument<SaleRecord>>('sales');
     const now = new Date();
 
-    const session = database.client.startSession();
-    try {
-      await session.withTransaction(async () => {
-        await medicineCollection.bulkWrite(medicines.map((medicine) => {
-          const document: MongoDocument<Medicine> = {
-            ...medicine,
-            _id: medicine.id,
-            pharmacyBranch: 'main',
-            createdBy: admin.uid,
-            createdAt: now,
-            updatedAt: now,
-          };
-          return { replaceOne: { filter: { _id: medicine.id }, replacement: document, upsert: true } };
-        }), { session });
-        await saleCollection.bulkWrite(sales.map((sale) => {
-          const document: MongoDocument<SaleRecord> = {
-            ...sale,
-            _id: sale.id,
-            pharmacyBranch: 'main',
-            sellerUid: admin.uid,
-            sellerName: admin.displayName.slice(0, 100),
-            status: 'completed',
-            createdAt: now,
-          };
-          return { replaceOne: { filter: { _id: sale.id }, replacement: document, upsert: true } };
-        }), { session });
-      });
-    } finally {
-      await session.endSession();
-    }
+    await saleCollection.bulkWrite(sales.map((sale) => {
+      const document: MongoDocument<SaleRecord> = {
+        ...sale,
+        _id: sale.id,
+        pharmacyBranch: 'main',
+        sellerUid: admin.uid,
+        sellerName: admin.displayName.slice(0, 100),
+        status: 'completed',
+        createdAt: now,
+      };
+      return { replaceOne: { filter: { _id: sale.id }, replacement: document, upsert: true } };
+    }));
+    await inventory.runExclusive(() => inventory.replaceAll(medicines));
     res.status(204).end();
   }));
 
