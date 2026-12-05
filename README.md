@@ -2,6 +2,10 @@
 
 Pharmacy inventory and point-of-sale app built with React, Express, and MongoDB Atlas.
 
+## Standalone Next.js authentication app
+
+A separate Supabase email/password authentication app lives in [`next-auth/`](next-auth/README.md). It does not replace this Vite/MongoDB application.
+
 View the app in AI Studio: https://ai.studio/apps/6fa2fe52-ca18-4ec9-8057-6fc3f7630f67
 
 ## Run locally
