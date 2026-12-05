@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import express from 'express';
 import type { Db } from 'mongodb';
 import { createAuthRouter, ensureBootstrapAdmin } from './authApi';
+import { authRequest } from '../services/authClient';
 import {
   createAuthMiddleware,
   hashPassword,
@@ -194,6 +195,22 @@ test('stores only a one-way digest of session tokens', () => {
   const token = 'random-session-token';
   assert.notEqual(hashSessionToken(token), token);
   assert.equal(hashSessionToken(token), hashSessionToken(token));
+});
+
+test('shows an actionable error when the auth API responds with an HTML fallback', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response('<!doctype html>', {
+    status: 404,
+    headers: { 'Content-Type': 'text/html' },
+  });
+  try {
+    await assert.rejects(
+      authRequest('/register', { email: 'preview@example.invalid' }),
+      /authentication service is unavailable at this address/i
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 type MemoryDocument = Record<string, unknown> & { _id: string };
