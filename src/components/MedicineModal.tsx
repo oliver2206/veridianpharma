@@ -1,6 +1,6 @@
 import { DrugImage } from './DrugImage';
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Calendar, CheckCircle2, Loader2, Package, Search, X } from 'lucide-react';
+import { AlertTriangle, Calendar, CheckCircle2, ImagePlus, Loader2, Package, Search, X } from 'lucide-react';
 import { searchDrugFormulary } from '../lib/drugFormulary';
 import {
   addDaysToDateString,
@@ -13,6 +13,7 @@ import {
   PHARMACEUTICAL_MANUFACTURERS,
   PRODUCT_CLASSIFICATIONS,
 } from '../lib/pharmacyUtils';
+import { prepareProductImage } from '../lib/productImageUpload';
 import {
   DosageForm,
   Medicine,
@@ -104,6 +105,7 @@ export function MedicineModal({
 
       return {
         name: editingMedicine.name,
+        brand: editingMedicine.brand ?? '',
         genericName: editingMedicine.genericName,
         sku: editingMedicine.sku,
         category: editingMedicine.category,
@@ -122,11 +124,13 @@ export function MedicineModal({
         sellingPrice: editingMedicine.sellingPrice,
         expirationDate: editingMedicine.expirationDate,
         requiresPrescription: editingMedicine.requiresPrescription,
+        imageData: undefined,
       };
     }
 
     return {
       name: '',
+      brand: '',
       genericName: '',
       sku: '',
       category: 'Antibiotics',
@@ -145,8 +149,11 @@ export function MedicineModal({
       sellingPrice: 5.0,
       expirationDate: addDaysToDateString(new Date(), 180),
       requiresPrescription: true,
+      imageData: undefined,
     };
   });
+  const [imagePreviewUrl, setImagePreviewUrl] = useState(editingMedicine?.imageUrl ?? '');
+  const [processingImage, setProcessingImage] = useState(false);
   const [customManufacturerMode, setCustomManufacturerMode] = useState<boolean>(() => {
     if (!editingMedicine?.manufacturer) return false;
     return !manufacturerOptions.includes(editingMedicine.manufacturer.trim());
@@ -159,6 +166,29 @@ export function MedicineModal({
   const [searchingDrugs, setSearchingDrugs] = useState(false);
   const [drugSearchError, setDrugSearchError] = useState<string | null>(null);
   const [drugSearchResults, setDrugSearchResults] = useState<DrugSearchResult[]>([]);
+
+  const handleProductImageChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setProcessingImage(true);
+    setError(null);
+    try {
+      const imageData = await prepareProductImage(file);
+      setForm((prev) => ({ ...prev, imageData }));
+      setImagePreviewUrl(imageData);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to process this product image.');
+    } finally {
+      setProcessingImage(false);
+    }
+  };
+
+  const removeProductImage = () => {
+    setForm((prev) => ({ ...prev, imageData: '' }));
+    setImagePreviewUrl('');
+  };
 
   if (!open) return null;
 
@@ -276,6 +306,7 @@ export function MedicineModal({
       return {
         ...prev,
         name: item.name,
+        brand: item.brandLine || prev.brand || '',
         genericName: item.genericName,
         sku: nextSku,
         batchNumber: nextBatch,
@@ -597,7 +628,7 @@ export function MedicineModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Brand / Product Name
+                Product Name
               </label>
               <input
                 type="text"
@@ -605,7 +636,21 @@ export function MedicineModal({
                 maxLength={120}
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="e.g. Amoxicillin Trihydrate"
+                placeholder="e.g. Biogesic 500 mg"
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Brand
+              </label>
+              <input
+                type="text"
+                maxLength={100}
+                value={form.brand ?? ''}
+                onChange={(e) => setForm({ ...form, brand: e.target.value })}
+                placeholder="e.g. Biogesic (optional)"
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
               />
             </div>
@@ -728,6 +773,51 @@ export function MedicineModal({
                   placeholder="500 mg"
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
                 />
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="flex items-start gap-4">
+                <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white">
+                  {imagePreviewUrl ? (
+                    <img
+                      src={imagePreviewUrl}
+                      alt={`${form.name || 'Product'} preview`}
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    <ImagePlus className="h-7 w-7 text-slate-300" aria-hidden="true" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-slate-900">Product image</p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Upload JPEG, PNG, or WebP. Images are resized and stored with this MongoDB product.
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <label className={`inline-flex cursor-pointer items-center gap-2 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800 ${processingImage ? 'pointer-events-none opacity-60' : ''}`}>
+                      {processingImage ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImagePlus className="h-3.5 w-3.5" />}
+                      {processingImage ? 'Processing…' : imagePreviewUrl ? 'Change image' : 'Upload image'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={handleProductImageChange}
+                        disabled={processingImage || saving}
+                        className="sr-only"
+                      />
+                    </label>
+                    {imagePreviewUrl && (
+                      <button
+                        type="button"
+                        onClick={removeProductImage}
+                        disabled={processingImage || saving}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                      >
+                        Remove image
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -1055,7 +1145,7 @@ export function MedicineModal({
               </button>
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || processingImage}
                 className="flex-1 sm:flex-initial min-h-[40px] px-5 py-2 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
               >
                 {saving

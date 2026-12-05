@@ -51,6 +51,7 @@ export interface StaffInvite {
 export interface Medicine {
   id: string;
   name: string;
+  brand?: string;
   genericName: string;
   sku: string;
   category: string;
@@ -71,12 +72,16 @@ export interface Medicine {
   requiresPrescription: boolean;
   pharmacyBranch: 'main';
   createdBy: string;
+  imageUrl?: string;
+  imageData?: string;
+  imageVersion?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
 
 export interface MedicineFormValues {
   name: string;
+  brand?: string;
   genericName: string;
   sku: string;
   category: string;
@@ -95,6 +100,7 @@ export interface MedicineFormValues {
   sellingPrice: number;
   expirationDate: string;
   requiresPrescription: boolean;
+  imageData?: string;
 }
 
 export interface SaleItem {

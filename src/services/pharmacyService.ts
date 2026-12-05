@@ -16,6 +16,25 @@ import type {
 
 const API_BASE = '/api/data';
 
+async function authApiRequest<T>(path: string, payload: Record<string, string>): Promise<T> {
+  const response = await fetch(`/api/auth${path}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  let result: { error?: string } & Record<string, unknown> = {};
+  try {
+    result = (await response.json()) as typeof result;
+  } catch {
+    if (response.ok) throw new Error('The authentication service returned an invalid response.');
+  }
+  if (!response.ok) {
+    throw new Error(typeof result.error === 'string' ? result.error : 'Unable to complete the request.');
+  }
+  return result as T;
+}
+
 async function apiRequest<T>(
   path: string,
   init: RequestInit = {}
@@ -97,6 +116,17 @@ export async function signOut(): Promise<void> {
   if (!response.ok) throw new Error('Unable to sign out. Please try again.');
 }
 
+export async function changePassword(input: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<{ message: string }> {
+  return authApiRequest('/password/change', input);
+}
+
+export async function requestPasswordReset(email: string): Promise<{ message: string }> {
+  return authApiRequest('/password-reset/request', { email: email.trim() });
+}
+
 export function subscribeMedicines(onData: (medicines: Medicine[]) => void): () => void {
   return subscribe('/medicines', 'medicines', onData);
 }
@@ -136,6 +166,7 @@ function sanitizeMedicinePayload(values: MedicineFormValues) {
 
   return {
     name: values.name.trim().slice(0, 120),
+    brand: (values.brand ?? '').trim().slice(0, 100),
     genericName: values.genericName.trim().slice(0, 120),
     sku: values.sku.trim().toUpperCase().slice(0, 40),
     category: values.category.trim().slice(0, 60),
@@ -154,6 +185,7 @@ function sanitizeMedicinePayload(values: MedicineFormValues) {
     sellingPrice: Math.max(0, Math.min(1000000, Number(Number(values.sellingPrice).toFixed(2)) || 0)),
     expirationDate: values.expirationDate.trim().slice(0, 10),
     requiresPrescription: Boolean(values.requiresPrescription),
+    ...(values.imageData !== undefined ? { imageData: values.imageData } : {}),
   };
 }
 
@@ -174,6 +206,7 @@ export async function updateMedicine(
 ): Promise<void> {
   const updates: Record<string, unknown> = {};
   if (values.name !== undefined) updates.name = values.name.trim().slice(0, 120);
+  if (values.brand !== undefined) updates.brand = values.brand.trim().slice(0, 100);
   if (values.genericName !== undefined) updates.genericName = values.genericName.trim().slice(0, 120);
   if (values.sku !== undefined) updates.sku = values.sku.trim().toUpperCase().slice(0, 40);
   if (values.category !== undefined) updates.category = values.category.trim().slice(0, 60);
@@ -192,6 +225,7 @@ export async function updateMedicine(
   if (values.sellingPrice !== undefined) updates.sellingPrice = Math.max(0, Math.min(1000000, Number(Number(values.sellingPrice).toFixed(2)) || 0));
   if (values.expirationDate !== undefined) updates.expirationDate = values.expirationDate.trim().slice(0, 10);
   if (values.requiresPrescription !== undefined) updates.requiresPrescription = Boolean(values.requiresPrescription);
+  if (values.imageData !== undefined) updates.imageData = values.imageData;
 
   await apiRequest<void>(`/medicines/${encodeURIComponent(medicineId)}`, {
     method: 'PATCH',

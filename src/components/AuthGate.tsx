@@ -6,24 +6,13 @@ import {
   Mail,
   User,
 } from 'lucide-react';
+import { authRequest } from '../services/authClient';
 import type { AuthenticatedUser } from '../types/auth';
 
 type AuthMode = 'login' | 'signup' | 'reset';
 
 interface AuthGateProps {
   onAuthenticated: (user: AuthenticatedUser) => void | Promise<void>;
-}
-
-async function authRequest<T>(path: string, payload: Record<string, string>): Promise<T> {
-  const response = await fetch(`/api/auth${path}`, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const result = (await response.json()) as T & { error?: string };
-  if (!response.ok) throw new Error(result.error || 'Unable to complete authentication.');
-  return result;
 }
 
 function PharmacyCounterIllustration() {

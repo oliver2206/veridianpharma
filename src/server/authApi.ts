@@ -6,6 +6,7 @@ import { createEntityId } from '../lib/pharmacyUtils';
 import {
   ApiError,
   asyncHandler,
+  createAuthMiddleware,
   createDatabaseSessionResolver,
   createSessionToken,
   getBootstrapAdminEmail,
@@ -30,6 +31,18 @@ const MIN_PASSWORD_LENGTH = 10;
 const MAX_PASSWORD_LENGTH = 128;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DUMMY_PASSWORD_HASH = hashPassword('not-a-real-account-password');
+
+interface AuthEmailService {
+  assertConfigured(): Promise<void>;
+  sendVerificationEmail(email: string, token: string): Promise<void>;
+  sendPasswordResetEmail(email: string, token: string): Promise<void>;
+}
+
+const defaultEmailService: AuthEmailService = {
+  assertConfigured: assertEmailDeliveryConfigured,
+  sendVerificationEmail,
+  sendPasswordResetEmail,
+};
 
 interface AuthUser extends Document {
   _id: string;
@@ -157,7 +170,10 @@ export async function ensureBootstrapAdmin(database: Db): Promise<void> {
   }
 }
 
-export function createAuthRouter(database: Db): Router {
+export function createAuthRouter(
+  database: Db,
+  emailService: AuthEmailService = defaultEmailService
+): Router {
   const router = Router();
   const users = database.collection<AuthUser>('authUsers');
   const tokens = database.collection<AuthToken>('authTokens');
@@ -173,7 +189,10 @@ export function createAuthRouter(database: Db): Router {
     legacyHeaders: false,
     message: { error: 'Too many authentication attempts. Try again later.' },
   });
-  router.use(['/login', '/register', '/resend-verification', '/password-reset/request'], authAttemptLimiter);
+  router.use(
+    ['/login', '/register', '/resend-verification', '/password-reset/request', '/password/change'],
+    authAttemptLimiter
+  );
 
   router.get('/session', asyncHandler(async (req, res) => {
     const token = readSessionCookie(req);
@@ -197,7 +216,7 @@ export function createAuthRouter(database: Db): Router {
     if (email === getBootstrapAdminEmail()) {
       throw new ApiError(409, 'This administrator account is already provisioned.');
     }
-    await assertEmailDeliveryConfigured();
+    await emailService.assertConfigured();
     if (await users.findOne({ email }, { projection: { _id: 1 } })) {
       throw new ApiError(409, 'An account with this email already exists.');
     }
@@ -231,7 +250,7 @@ export function createAuthRouter(database: Db): Router {
     const { rawToken, document } = createTokenDocument(uid, 'verify-email', VERIFICATION_LIFETIME_MS);
     try {
       await tokens.insertOne(document);
-      await sendVerificationEmail(email, rawToken);
+      await emailService.sendVerificationEmail(email, rawToken);
     } catch (error) {
       await Promise.all([
         tokens.deleteOne({ _id: document._id }),
@@ -278,6 +297,39 @@ export function createAuthRouter(database: Db): Router {
     res.status(204).end();
   }));
 
+  router.post('/password/change', createAuthMiddleware(resolveSession), asyncHandler(async (req, res) => {
+    const identity = req.identity;
+    if (!identity) throw new ApiError(401, 'Sign in is required.');
+    const body = getBody(req);
+    const currentPassword = getPassword(body.currentPassword, 1);
+    const newPassword = getPassword(body.newPassword);
+    if (currentPassword === newPassword) {
+      throw new ApiError(400, 'Choose a new password that differs from your current password.');
+    }
+
+    const user = await users.findOne({ uid: identity.uid });
+    if (!user || !(await verifyPassword(currentPassword, user.passwordHash))) {
+      throw new ApiError(400, 'Current password is incorrect.');
+    }
+
+    const result = await users.updateOne(
+      { uid: identity.uid, passwordHash: user.passwordHash },
+      { $set: { passwordHash: await hashPassword(newPassword), updatedAt: new Date() } }
+    );
+    if (result.matchedCount !== 1) {
+      throw new ApiError(409, 'Your password changed before this request completed. Try again.');
+    }
+
+    const sessionToken = readSessionCookie(req);
+    if (sessionToken) {
+      await sessions.deleteMany({
+        uid: identity.uid,
+        _id: { $ne: hashSessionToken(sessionToken) },
+      });
+    }
+    res.json({ message: 'Password changed. Other signed-in sessions have been signed out.' });
+  }));
+
   router.post('/verify-email', asyncHandler(async (req, res) => {
     const body = getBody(req);
     const token = typeof body.token === 'string' ? body.token : '';
@@ -305,12 +357,12 @@ export function createAuthRouter(database: Db): Router {
       res.json({ message: 'If that account needs verification, a link will be sent.' });
       return;
     }
-    await assertEmailDeliveryConfigured();
+    await emailService.assertConfigured();
     await tokens.deleteMany({ uid: user.uid, kind: 'verify-email' });
     const { rawToken, document } = createTokenDocument(user.uid, 'verify-email', VERIFICATION_LIFETIME_MS);
     await tokens.insertOne(document);
     try {
-      await sendVerificationEmail(email, rawToken);
+      await emailService.sendVerificationEmail(email, rawToken);
     } catch (error) {
       await tokens.deleteOne({ _id: document._id });
       throw error;
@@ -325,12 +377,12 @@ export function createAuthRouter(database: Db): Router {
       res.json({ message: 'If an account exists for that email, a reset link will be sent.' });
       return;
     }
-    await assertEmailDeliveryConfigured();
+    await emailService.assertConfigured();
     await tokens.deleteMany({ uid: user.uid, kind: 'reset-password' });
     const { rawToken, document } = createTokenDocument(user.uid, 'reset-password', RESET_LIFETIME_MS);
     await tokens.insertOne(document);
     try {
-      await sendPasswordResetEmail(email, rawToken);
+      await emailService.sendPasswordResetEmail(email, rawToken);
     } catch (error) {
       await tokens.deleteOne({ _id: document._id });
       throw error;
@@ -359,6 +411,7 @@ export function createAuthRouter(database: Db): Router {
     );
     if (result.matchedCount !== 1) throw new ApiError(400, 'Password reset link is invalid or expired.');
     await sessions.deleteMany({ uid: record.uid });
+    clearSessionCookie(res);
     res.json({ message: 'Password updated. Sign in with your new password.' });
   }));
 
