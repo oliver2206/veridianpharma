@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import express from 'express';
 import type { Db } from 'mongodb';
-import { createAuthRouter } from './authApi';
+import { createAuthRouter, ensureBootstrapAdmin } from './authApi';
 import {
   createAuthMiddleware,
   hashPassword,
@@ -194,4 +194,194 @@ test('stores only a one-way digest of session tokens', () => {
   const token = 'random-session-token';
   assert.notEqual(hashSessionToken(token), token);
   assert.equal(hashSessionToken(token), hashSessionToken(token));
+});
+
+type MemoryDocument = Record<string, unknown> & { _id: string };
+
+function matches(document: MemoryDocument, filter: Record<string, unknown>): boolean {
+  return Object.entries(filter).every(([key, expected]) => {
+    const actual = document[key];
+    if (expected && typeof expected === 'object' && !Array.isArray(expected)) {
+      const operators = expected as Record<string, unknown>;
+      if ('$gt' in operators) {
+        return actual instanceof Date &&
+          operators.$gt instanceof Date &&
+          actual > operators.$gt;
+      }
+      if ('$ne' in operators) return actual !== operators.$ne;
+      if ('$in' in operators) {
+        return Array.isArray(operators.$in) && operators.$in.includes(actual);
+      }
+    }
+    return actual === expected;
+  });
+}
+
+class MemoryAuthCollection {
+  private readonly documents = new Map<string, MemoryDocument>();
+
+  async findOne(filter: Record<string, unknown>): Promise<MemoryDocument | null> {
+    const found = [...this.documents.values()].find((document) => matches(document, filter));
+    return found ? structuredClone(found) : null;
+  }
+
+  async insertOne(document: MemoryDocument) {
+    if (this.documents.has(document._id)) {
+      throw Object.assign(new Error('Duplicate key'), { code: 11000 });
+    }
+    this.documents.set(document._id, structuredClone(document));
+    return { acknowledged: true, insertedId: document._id };
+  }
+
+  async updateOne(
+    filter: Record<string, unknown>,
+    update: { $set: Record<string, unknown> }
+  ) {
+    const found = [...this.documents.values()].find((document) => matches(document, filter));
+    if (!found) return { matchedCount: 0, modifiedCount: 0 };
+    this.documents.set(found._id, { ...found, ...structuredClone(update.$set) });
+    return { matchedCount: 1, modifiedCount: 1 };
+  }
+
+  async deleteOne(filter: Record<string, unknown>) {
+    const found = [...this.documents.values()].find((document) => matches(document, filter));
+    if (!found) return { deletedCount: 0 };
+    this.documents.delete(found._id);
+    return { deletedCount: 1 };
+  }
+
+  async deleteMany(filter: Record<string, unknown>) {
+    const found = [...this.documents.values()].filter((document) => matches(document, filter));
+    for (const document of found) this.documents.delete(document._id);
+    return { deletedCount: found.length };
+  }
+}
+
+function createMemoryAuthDatabase() {
+  const collections = new Map<string, MemoryAuthCollection>();
+  const database = {
+    collection(name: string) {
+      let collection = collections.get(name);
+      if (!collection) {
+        collection = new MemoryAuthCollection();
+        collections.set(name, collection);
+      }
+      return collection;
+    },
+  } as unknown as Db;
+  return {
+    database,
+    collection(name: string) {
+      return database.collection(name) as unknown as MemoryAuthCollection;
+    },
+  };
+}
+
+test('stores bootstrap and registered accounts in Mongo-compatible collections and signs in after verification', async () => {
+  const originalAdminEmail = process.env.BOOTSTRAP_ADMIN_EMAIL;
+  const originalAdminPassword = process.env.BOOTSTRAP_ADMIN_PASSWORD;
+  process.env.BOOTSTRAP_ADMIN_EMAIL = 'admin@example.com';
+  process.env.BOOTSTRAP_ADMIN_PASSWORD = 'bootstrap-password-123';
+
+  const { database, collection } = createMemoryAuthDatabase();
+  let verificationToken = '';
+  const app = express();
+  app.use(express.json());
+  app.use('/api/auth', createAuthRouter(database, {
+    assertConfigured: async () => {},
+    sendVerificationEmail: async (_email, token) => {
+      verificationToken = token;
+    },
+    sendPasswordResetEmail: async () => {},
+  }));
+  const server = createServer(app);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address() as AddressInfo;
+  const post = (path: string, body: Record<string, string>, cookie?: string) =>
+    fetch(`http://127.0.0.1:${address.port}/api/auth${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(cookie ? { Cookie: cookie } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+
+  try {
+    await ensureBootstrapAdmin(database);
+    const adminRecord = await collection('authUsers').findOne({ email: 'admin@example.com' });
+    assert.ok(adminRecord);
+    assert.equal(
+      await verifyPassword('bootstrap-password-123', String(adminRecord.passwordHash)),
+      true
+    );
+
+    const adminLogin = await post('/login', {
+      email: 'admin@example.com',
+      password: 'bootstrap-password-123',
+    });
+    assert.equal(adminLogin.status, 200);
+    const adminCookie = adminLogin.headers.get('set-cookie')?.split(';')[0];
+    assert.match(adminCookie || '', /^veridian_session=.+/);
+
+    const registration = await post('/register', {
+      email: 'seller@example.com',
+      password: 'seller-password-123',
+      displayName: 'Sample Seller',
+    });
+    assert.equal(registration.status, 201);
+    assert.ok(verificationToken);
+
+    const sellerRecord = await collection('authUsers').findOne({ email: 'seller@example.com' });
+    assert.ok(sellerRecord);
+    assert.equal(sellerRecord.emailVerified, false);
+    assert.equal(
+      await verifyPassword('seller-password-123', String(sellerRecord.passwordHash)),
+      true
+    );
+
+    const beforeVerification = await post('/login', {
+      email: 'seller@example.com',
+      password: 'seller-password-123',
+    });
+    assert.equal(beforeVerification.status, 403);
+
+    const verification = await post('/verify-email', { token: verificationToken });
+    assert.equal(verification.status, 200);
+    assert.equal(
+      (await collection('authUsers').findOne({ email: 'seller@example.com' }))?.emailVerified,
+      true
+    );
+
+    const sellerLogin = await post('/login', {
+      email: 'seller@example.com',
+      password: 'seller-password-123',
+    });
+    assert.equal(sellerLogin.status, 200);
+    const sellerCookie = sellerLogin.headers.get('set-cookie')?.split(';')[0];
+    assert.match(sellerCookie || '', /^veridian_session=.+/);
+
+    const session = await fetch(`http://127.0.0.1:${address.port}/api/auth/session`, {
+      headers: { Cookie: sellerCookie || '' },
+    });
+    assert.deepEqual(await session.json(), {
+      user: {
+        uid: sellerRecord.uid,
+        email: 'seller@example.com',
+        displayName: 'Sample Seller',
+      },
+    });
+    const storedSession = await collection('sessions').findOne({ uid: sellerRecord.uid });
+    const rawSessionToken = sellerCookie?.split('=')[1];
+    assert.ok(storedSession);
+    assert.ok(rawSessionToken);
+    assert.equal(storedSession._id, hashSessionToken(rawSessionToken));
+  } finally {
+    server.close();
+    if (originalAdminEmail === undefined) delete process.env.BOOTSTRAP_ADMIN_EMAIL;
+    else process.env.BOOTSTRAP_ADMIN_EMAIL = originalAdminEmail;
+    if (originalAdminPassword === undefined) delete process.env.BOOTSTRAP_ADMIN_PASSWORD;
+    else process.env.BOOTSTRAP_ADMIN_PASSWORD = originalAdminPassword;
+  }
 });

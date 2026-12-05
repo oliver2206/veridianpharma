@@ -32,6 +32,18 @@ const MAX_PASSWORD_LENGTH = 128;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DUMMY_PASSWORD_HASH = hashPassword('not-a-real-account-password');
 
+interface AuthEmailService {
+  assertConfigured(): Promise<void>;
+  sendVerificationEmail(email: string, token: string): Promise<void>;
+  sendPasswordResetEmail(email: string, token: string): Promise<void>;
+}
+
+const defaultEmailService: AuthEmailService = {
+  assertConfigured: assertEmailDeliveryConfigured,
+  sendVerificationEmail,
+  sendPasswordResetEmail,
+};
+
 interface AuthUser extends Document {
   _id: string;
   uid: string;
@@ -158,7 +170,10 @@ export async function ensureBootstrapAdmin(database: Db): Promise<void> {
   }
 }
 
-export function createAuthRouter(database: Db): Router {
+export function createAuthRouter(
+  database: Db,
+  emailService: AuthEmailService = defaultEmailService
+): Router {
   const router = Router();
   const users = database.collection<AuthUser>('authUsers');
   const tokens = database.collection<AuthToken>('authTokens');
@@ -201,7 +216,7 @@ export function createAuthRouter(database: Db): Router {
     if (email === getBootstrapAdminEmail()) {
       throw new ApiError(409, 'This administrator account is already provisioned.');
     }
-    await assertEmailDeliveryConfigured();
+    await emailService.assertConfigured();
     if (await users.findOne({ email }, { projection: { _id: 1 } })) {
       throw new ApiError(409, 'An account with this email already exists.');
     }
@@ -235,7 +250,7 @@ export function createAuthRouter(database: Db): Router {
     const { rawToken, document } = createTokenDocument(uid, 'verify-email', VERIFICATION_LIFETIME_MS);
     try {
       await tokens.insertOne(document);
-      await sendVerificationEmail(email, rawToken);
+      await emailService.sendVerificationEmail(email, rawToken);
     } catch (error) {
       await Promise.all([
         tokens.deleteOne({ _id: document._id }),
@@ -342,12 +357,12 @@ export function createAuthRouter(database: Db): Router {
       res.json({ message: 'If that account needs verification, a link will be sent.' });
       return;
     }
-    await assertEmailDeliveryConfigured();
+    await emailService.assertConfigured();
     await tokens.deleteMany({ uid: user.uid, kind: 'verify-email' });
     const { rawToken, document } = createTokenDocument(user.uid, 'verify-email', VERIFICATION_LIFETIME_MS);
     await tokens.insertOne(document);
     try {
-      await sendVerificationEmail(email, rawToken);
+      await emailService.sendVerificationEmail(email, rawToken);
     } catch (error) {
       await tokens.deleteOne({ _id: document._id });
       throw error;
@@ -362,12 +377,12 @@ export function createAuthRouter(database: Db): Router {
       res.json({ message: 'If an account exists for that email, a reset link will be sent.' });
       return;
     }
-    await assertEmailDeliveryConfigured();
+    await emailService.assertConfigured();
     await tokens.deleteMany({ uid: user.uid, kind: 'reset-password' });
     const { rawToken, document } = createTokenDocument(user.uid, 'reset-password', RESET_LIFETIME_MS);
     await tokens.insertOne(document);
     try {
-      await sendPasswordResetEmail(email, rawToken);
+      await emailService.sendPasswordResetEmail(email, rawToken);
     } catch (error) {
       await tokens.deleteOne({ _id: document._id });
       throw error;
